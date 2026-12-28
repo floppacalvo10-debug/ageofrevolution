@@ -1,0 +1,11 @@
+AGE OF REVOLUTIONS — TUTTI I PERCORSI v43
+Distribuição estática — arquivos menores
+
+Extraia todo o ZIP. NÃO envie o ZIP ao GitHub.
+Os arquivos HTML e JS precisam ficar juntos na raiz do mesmo repositório.
+Se o envio pelo navegador falhar, envie os arquivos um por vez, confirmando cada commit.
+Se já existirem index.html, game-core.js e game-expansion.js da distribuição anterior, substitua-os pelas versões desta pasta.
+
+Sem compilação ou dependências; abra index.html no navegador ou use um servidor HTTP estático.
+O conteúdo do jogo é o mesmo: mapas, mecânicas, retratos, imagens, músicas e eventos.
+Saves locais pertencem ao endereço/origem do site.
