@@ -15,7 +15,7 @@ const clFriendly=(o,h)=>!!h&&!mHostile(o,h)&&(mAlly(o,h)||Object.values(S.mil.w)
 const clAccess=(o,s)=>!!s&&(!mHold(s)||clFriendly(o,mHold(s))||mHostile(o,mHold(s)));
 const clAt=p=>clArmyList().filter(a=>!a.sea33&&a.p===p&&a.n>=.001);
 const clEnemies=(o,p)=>clAt(p).filter(a=>!a.retreating&&mHostile(o,a.o));
-const clClear=a=>{a.path=[];a.left=null;a.tot=0};
+const clClear=a=>{a.path=[];a.left=null;a.tot=0;delete a.siegeRoute47};
 const clComp=a=>{const u=a.u||CL_TYPES.balanced,tot=Math.max(.001,(+u.i||0)+(+u.c||0)+(+u.a||0));return {i:(+u.i||0)/tot,c:(+u.c||0)/tot,a:(+u.a||0)/tot}};
 const clWar=(a,b)=>mCombatWar(a,b);
 const clReady=a=>!a.retreating&&a.n>=.001&&a.mor>=22&&a.sup>=15&&(a.eq??90)>=15;
@@ -183,17 +183,25 @@ function clResolve(){
 /* Ocupação exige presença estacionária e ausência de inimigos no local. */
 function clSieges(){
  const M=S.mil,by={};for(const a of clArmyList())if(!a.sea33&&!a.retreating)(by[a.p]??=[]).push(a);const active=new Set();
- for(const [p,list] of Object.entries(by)){const s=mS(p),h=mHold(s);if(!h||list.some(a=>list.some(b=>mHostile(a.o,b.o))))continue;
-  const forces=list.filter(a=>clStationary(a)&&clReady(a)&&a.bt!==S.t&&mHostile(a.o,h));
-  if(!forces.length)continue;const occupier=[...forces].sort((a,b)=>b.n-a.n)[0],side=forces.filter(a=>clFriendly(a.o,occupier.o)),sg=M.sg[p]?.by===occupier.o?M.sg[p]:{by:occupier.o,pr:0,start:S.t};active.add(p);
+ for(const [p,list] of Object.entries(by)){
+  const s=mS(p),h=mHold(s);if(!h||!S.c[h]||list.some(a=>list.some(b=>mHostile(a.o,b.o))))continue;
+  const forces=list.filter(a=>clStationary(a)&&a.bt!==S.t&&mHostile(a.o,h)&&(clReady(a)||M.sg[p]?.ai?.includes(a.id)&&a.n>=.001));
+  if(!forces.length)continue;
+  const occupier=[...forces].sort((a,b)=>b.n-a.n)[0],side=forces.filter(a=>clFriendly(a.o,occupier.o)||a.o===occupier.o);
+  let sg=M.sg[p];if(sg&&(!clFriendly(sg.by,occupier.o)&&sg.by!==occupier.o||sg.D?.length&&!sg.D.includes(h))){v47EndSiege(p,sg,'Combate interrompido');sg=null}
+  sg=sg||{by:occupier.o,pr:0,start:S.t};M.sg[p]=sg;active.add(p);
   const n=clSum(side),c=clComp(occupier),T=MT[mTerr(s)],quality=clMean(side,'mor')/100*.55+.45;
   const speed=cl((4+Math.sqrt(n)*2.2+4*c.a)*quality/T[1]*(.5+.5*clMean(side,'sup')/100),1.2,24);
-  const adjusted=v45SiegeStep(p,side,sg,speed);sg.pr=cl(sg.pr+adjusted,0,100);sg.day=S.t;sg.delta=adjusted;sg.n=n;M.sg[p]=sg;
-  if(sg.pr>=100){const legal=mCtl(s);if(clFriendly(occupier.o,legal))delete M.occ[p];else M.occ[p]=occupier.o;
-   delete M.sg[p];M.sd={};M.tw=null;const action=clFriendly(occupier.o,legal)?'Libertada':'Ocupada';if([occupier.o,legal,h].includes(S.pid))log(action+': '+s.n+' ('+clName(occupier.o)+').')
+  const adjusted=v45SiegeStep(p,side,sg,speed);sg.pr=cl(sg.pr+adjusted,0,100);sg.day=S.t;sg.delta=adjusted;
+  if(sg.withdraw47){v47EndSiege(p,sg,'Retirada dos atacantes');continue}
+  if(sg.pr>=100){
+   const legal=mCtl(s),g=v45Garrison(p);sg.dd+=(g.hp||0);g.hp=0;v47GarrisonTroops(g,p);sg.dn=0;sg.dcomp={i:0,c:0,a:0};
+   if(clFriendly(occupier.o,legal)||occupier.o===legal)delete M.occ[p];else M.occ[p]=occupier.o;
+   M.sd={};M.tw=null;v47EndSiege(p,sg,'Vitória de '+clName(occupier.o));
+   for(const a of side){if(!M.a[a.id]||a.retreating||!a.siegeRoute47?.length)continue;const route=a.siegeRoute47;delete a.siegeRoute47;if(clNeighbors(a.o,p).includes(route[0])){a.path=route;a.left=null;a.tot=0}}
   }
  }
- for(const p of Object.keys(M.sg))if(!active.has(p)){delete M.sg[p]}
+ for(const [p,sg] of Object.entries(M.sg))if(!active.has(p))v47EndSiege(p,sg,'Combate interrompido');
 }
 /* Logística territorial: bases legais controladas; ocupações prolongam a rota. */
 mSd=function(o){
@@ -239,7 +247,7 @@ function clDaily(){
    a.left-=a.retreating?1.25:v15GroupSpeed(a);
    if(a.left<=0){a.prev=a.p;a.p=to;a.path.shift();a.left=null;a.tot=0;a.arr=S.t;a.mor=Math.max(0,a.mor-.35);
     if(a.retreating&&!a.path.length){a.retreating=false;a.reformUntil=S.t+5}
-    if(!a.retreating&&clEnemies(a.o,a.p).length)clClear(a)
+    if(!a.retreating&&clEnemies(a.o,a.p).length)clClear(a);else if(!a.retreating&&mHostile(a.o,mHold(mS(a.p)))&&a.path.length){const route=a.path.slice();clClear(a);a.siegeRoute47=route}
    }
   }
   for(const f of Object.values(M.f))if(f.mv&&--f.mv.left<=0){f.z=f.mv.z;f.mv=null}
@@ -295,11 +303,7 @@ function clMainPanel(){
   h+='<h3>Divisões</h3>'+(sorted.length?v15ArmyList(sorted):'<div class="cl-empty">Nenhuma divisão disponível. Recrute tropas para começar.</div>');
   if(selected.length)h+='<div class="cl-row">'+clBtn('disband','','Dissolver selecionadas',!selected.every(clCanManage),'cl-danger')+'</div>';
  }else if(M.tab==='ba'){
-  const mySieges=Object.entries(M.sg).filter(([p,o])=>o.by===S.pid||mCtl(mS(p))===S.pid);
-  h+='<h3>Batalhas em curso</h3>'+(battles.length?battles.map(b=>clBattleCard(b)).join(''):'<div class="cl-empty">Nenhuma batalha acontecendo. Envie uma divisão para a mesma província de um inimigo.</div>');
-  h+='<h3>Ocupações em curso</h3>'+(mySieges.length?mySieges.map(([p,sg])=>'<div class="cl-training"><div><b>'+esc(mS(p).n)+' · '+esc(clName(sg.by))+'</b>'+clBar('Progresso',sg.pr,'#ad8b42')+'<small>+'+f1(sg.delta)+'% por dia</small></div>'+clBtn('battleloc',p,'Localizar')+'</div>').join(''):'<p class="cl-small">Nenhuma ocupação em andamento.</p>');
-  const hist=M.bhist.filter(b=>b.A?.includes(S.pid)||b.D?.includes(S.pid)).slice(0,12);
-  h+='<h3>Histórico de batalhas</h3>'+(hist.length?hist.map(b=>clBattleCard(b,true)).join(''):'<p class="cl-small">Nenhuma batalha registrada.</p>');
+  h+=v47CompactBattles();
  }else return false;
  const scroll=P.scrollTop;v24PatchPanel(P,h);P.scrollTop=scroll;M.ui=0;return true
 }
@@ -310,7 +314,7 @@ function clWithdraw(l){let n=0;for(const a of l)if(a.o===S.pid&&clEngaged(a)&&cl
 $('#panel').addEventListener('click',e=>{
  const b=e.target.closest('[data-cl]');if(!b||b.disabled||openP!=='war'||!S?.mil)return;
  const M=S.mil,id=b.dataset.id,act=b.dataset.cl,a=M.a[id],l=clSelection();
- if(act==='help'){milModal('<h2>Como comandar suas divisões</h2><p><b>Selecionar:</b> clique no contador de divisões do mapa ou na caixa da divisão. Cada divisão é uma unidade independente, de tamanho variável. O contador mostra quantas estão juntas, não o número de soldados. Shift soma seleções.</p><p><b>Marchar:</b> clique com botão direito na província. Atalhos D, G, X e E abrem as abas principais; o botão do meio arrasta a câmera; arrastar com o esquerdo cria uma área de seleção. O deslocamento leva tempo. Território neutro sem acesso bloqueia o caminho.</p><p><b>Combater:</b> exércitos inimigos na mesma província entram em batalha automaticamente. Organização, efetivo, abastecimento, terreno, composição e general influenciam o resultado.</p><p><b>Ocupar:</b> deixe um exército parado na província inimiga após a batalha. O círculo dourado mostra o progresso; se a tropa sair, a ocupação pendente é cancelada.</p><p><b>Modelos:</b> abra a aba Modelos, crie uma composição de regimentos e recrute uma ou mais divisões. O efetivo, o custo e o tempo decorrem dos regimentos. Recrutamento usa Manpower e equipamentos; o tesouro paga a manutenção.</p><p><b>Gerenciar:</b> forme grupos com divisões estacionadas no mesmo local amigo, mantendo cada divisão, divida destacamentos, recrute e reforce. Tropas derrotadas recuam para um local amigo; sem rota, são capturadas. Uma divisão que cai a 20% do efetivo-alvo ou perde toda a coesão é removida definitivamente. Recuos voluntários não reduzem coesão. A ocupação só vira soberania na capitulação, quando a província foi reivindicada previamente.</p>');return}
+ if(act==='help'){milModal('<h2>Como comandar suas divisões</h2><p><b>Selecionar:</b> clique no contador de divisões do mapa ou na caixa da divisão. Cada divisão é uma unidade independente, de tamanho variável. O contador mostra quantas estão juntas, não o número de soldados. Shift soma seleções.</p><p><b>Marchar:</b> clique com botão direito na província. Atalhos D, G, X e E abrem as abas principais; o botão do meio arrasta a câmera; arrastar com o esquerdo cria uma área de seleção. O deslocamento leva tempo. Território neutro sem acesso bloqueia o caminho.</p><p><b>Combater:</b> exércitos inimigos na mesma província entram em batalha automaticamente. Organização, efetivo, abastecimento, terreno, composição e general influenciam o resultado.</p><p><b>Ocupar:</b> deixe um exército parado na província inimiga após a batalha. O círculo de cerco mostra o avanço territorial; clique nele para inspecionar a guarnição. Os lados recebem ordens alternadas a cada 20 dias.</p><p><b>Modelos:</b> abra a aba Modelos, crie uma composição de regimentos e recrute uma ou mais divisões. O efetivo, o custo e o tempo decorrem dos regimentos. Recrutamento usa Manpower e equipamentos; o tesouro paga a manutenção.</p><p><b>Gerenciar:</b> forme grupos com divisões estacionadas no mesmo local amigo, mantendo cada divisão, divida destacamentos, recrute e reforce. Tropas derrotadas recuam para um local amigo; sem rota, são capturadas. Uma divisão que cai a 20% do efetivo-alvo ou perde toda a coesão é removida definitivamente. Recuos voluntários não reduzem coesão. A ocupação só vira soberania na capitulação, quando a província foi reivindicada previamente.</p>');return}
  if(act==='recruit'){clRecruitModal();return}
  if(act==='select'&&a?.o===S.pid)v15Toggle(a);
  if(act==='all')clSelect(clArmyList().filter(x=>x.o===S.pid).map(x=>x.id));
@@ -352,8 +356,8 @@ milDraw=function(){
   const marks=l.map(u=>seSymbol(u.model||{symbol:u.symbol})),mark=v15Group(a)?'group':marks.every(k=>k===marks[0])?marks[0]:'group';txt(SE_SYMBOL_GLYPH[mark]||'◆',x-19,y-1,13);txt(divisionCount+' div.',x+10,y-1,divisionCount>=100?9:11);ctx.fillStyle='#161b20';ctx.fillRect(x-14,y+7,35,2);ctx.fillStyle=mor<30?'#da7560':'#77b4e1';ctx.fillRect(x-14,y+7,35*cl(mor,0,100)/100,2);ctx.fillStyle=sup<35?'#da7560':'#83bc84';ctx.fillRect(x-14,y+10,35*cl(sup,0,100)/100,2);
   M.hit.push({ids:l.map(u=>u.id),divisionCount,symbol:mark,x,y})
  }
- for(const b of clBattleActive()){const s=mS(b.pid);if(!s)continue;const [x,y0]=sx(s.p),y=y0-28;if(!on(x,y))continue;ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fillStyle='#382721';ctx.fill();ctx.strokeStyle='#f1c278';ctx.lineWidth=2;ctx.stroke();txt('⚔',x,y-2,15);ctx.fillStyle='#a27160';ctx.fillRect(x-15,y+12,30,4);ctx.fillStyle='#6c9abe';ctx.fillRect(x-15,y+12,30*cl(b.adv??50,0,100)/100,4);M.bhit.push({id:b.id,x,y})}
- for(const [p,siege] of Object.entries(M.sg)){const s=mS(p);if(!s)continue;const [x,y0]=sx(s.p),y=y0-28;if(!on(x,y))continue;ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.fillStyle='#263440';ctx.fill();ctx.strokeStyle='#8b7b5a';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(x,y,11,-Math.PI/2,-Math.PI/2+Math.PI*2*siege.pr/100);ctx.lineWidth=3;ctx.strokeStyle='#e7c16e';ctx.stroke();txt(Math.round(siege.pr)+'%',x,y,10);M.shit.push({p,x,y})}
+ const battleOffsets={};for(const b of clBattleActive()){const s=mS(b.pid);if(!s)continue;const [x0,y0]=sx(s.p),j=battleOffsets[b.pid]=(battleOffsets[b.pid]??-1)+1,x=x0+j*31,y=y0-28;if(!on(x,y))continue;const colors=v47Colors(b.A,b.D),a=colors[0]==='blue'?'#79afe0':colors[0]==='red'?'#d17570':'#91a0a9',d=colors[1]==='blue'?'#79afe0':colors[1]==='red'?'#d17570':'#91a0a9';ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fillStyle='#263440';ctx.fill();ctx.strokeStyle=a;ctx.lineWidth=2;ctx.stroke();txt('⚔',x,y-1,15);ctx.fillStyle=d;ctx.fillRect(x-15,y+12,30,4);ctx.fillStyle=a;ctx.fillRect(x-15,y+12,30*cl(b.adv??50,0,100)/100,4);M.bhit.push({id:b.id,x,y})}
+ for(const [p,siege] of Object.entries(M.sg)){const s=mS(p);if(!s)continue;siege.pid=p;const [x0,y0]=sx(s.p),j=battleOffsets[p]=(battleOffsets[p]??-1)+1,x=x0+j*31,y=y0-28;if(!on(x,y))continue;const colors=v47Colors(siege.A||[siege.by],siege.D||[mHold(s)]),a=colors[0]==='blue'?'#79afe0':colors[0]==='red'?'#d17570':'#91a0a9',d=colors[1]==='blue'?'#79afe0':colors[1]==='red'?'#d17570':'#91a0a9';ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fillStyle='#223341';ctx.fill();ctx.strokeStyle=d;ctx.lineWidth=3;ctx.stroke();ctx.beginPath();ctx.arc(x,y,14,-Math.PI/2,-Math.PI/2+Math.PI*2*siege.pr/100);ctx.lineWidth=3;ctx.strokeStyle=a;ctx.stroke();txt(Math.round(siege.pr)+'%',x,y,10);M.shit.push({p,id:v47SiegeId(p,siege),x,y})}
  v34DrawFleets(sx,on,txt);
  ctx.restore()
 };
@@ -571,7 +575,7 @@ function seCountry(o){const I=seState();if(!I.countries[o])I.countries[o]={stock
 const seArea=p=>seState().areas[p]||{civil:0,military:0};
 function seSlots(p){const s=mS(p);if(!s)return 0;const pop=Math.max(0,modeledPopulation(s,S)||0);return cl(1+Math.floor(Math.log1p(pop*2)*1.7),1,8)+v43InfraLevel(p)*V43_INFRA_SLOTS}
 const seControl=(o,p)=>!!mS(p)&&mCtl(mS(p))===o&&mHold(mS(p))===o;
-function seQueued(p){return seState().queue.filter(x=>x.p===p&&x.kind!=='infrastructure').length}
+function seQueued(p){return seState().queue.filter(x=>x.p===p&&(x.kind==='civil'||x.kind==='military')).length}
 function seOccupiedSlots(p){const a=seArea(p);return a.civil+a.military+seQueued(p)}
 function seCapAll(){const d={};for(const [p,a] of Object.entries(seState().areas)){const s=mS(p);if(!s)continue;const o=mCtl(s);if(!o||!hasState(o,S)||mHold(s)!==o)continue;const v=d[o]??={civil:0,military:0};v.civil+=a.civil;v.military+=a.military}return d}
 const seCapacity=o=>seCapAll()[o]||{civil:0,military:0};
@@ -664,15 +668,15 @@ function seTrade(o,k,n,buy){const g=SE_GOODS[k],c=S.c[o],r=seCountry(o);if(!g||g
 const seBtn=(act,id,label,disabled=false,cls='')=>'<button class="btn s se-btn '+cls+'" data-se="'+act+'" data-id="'+esc(id||'')+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 function seTabBar(){return '<div class="se-tabs">'+[['build','hammer','Construção'],['lines','factory','Produção'],['stock','crate','Estoques']].map(([id,ico,t])=>seBtn('tab',id,seIcon(ico)+t,false,seUI.tab===id?'on':'')).join('')+'</div>'}
 function sePanel(){
- const P=$('#panel'),o=S.pid,c=S.c[o],r=seCountry(o),cap=seCapacity(o),active=seActive(o,cap),I=seState(),scroll=P.scrollTop;
- let h='<div class="aor-head"><div class="aor-heading-icon">'+seIcon('factory')+'</div><div><h2>Setores nacionais</h2><small>'+esc(c.name)+'</small></div></div>'+seTabBar();
- h+='<div class="se-overview"><div>'+seIcon('factory')+'<span>Civis</span><b>'+cap.civil+'</b><small>'+active.left.civil+' livres</small></div><div>'+seIcon('arsenal')+'<span>Militares</span><b>'+cap.military+'</b><small>'+active.left.military+' livres</small></div><div>'+seIcon('coin')+'<span>Tesouro</span><b>'+money(c.treasury)+'</b></div></div>';
+ const P=$('#panel'),o=S.pid,c=S.c[o],r=seCountry(o),cap=seCapacity(o),active=seActive(o,cap),I=seState(),scroll=P.scrollTop,militaryBuild=seUI.tab==='build'&&v46MilitaryMode();
+ let h='<div class="aor-head"><div class="aor-heading-icon">'+seIcon('factory')+'</div><div><h2>'+ (militaryBuild?'Construções militares':'Setores nacionais')+'</h2><small>'+esc(c.name)+'</small></div></div>'+seTabBar();
+ if(militaryBuild)h+='<div class="v46-build-treasury"><span>Tesouro</span><b>'+money(c.treasury)+'</b></div>';else h+='<div class="se-overview"><div>'+seIcon('factory')+'<span>Civis</span><b>'+cap.civil+'</b><small>'+active.left.civil+' livres</small></div><div>'+seIcon('arsenal')+'<span>Militares</span><b>'+cap.military+'</b><small>'+active.left.military+' livres</small></div><div>'+seIcon('coin')+'<span>Tesouro</span><b>'+money(c.treasury)+'</b></div></div>';
  if(seUI.tab==='build'){
   const provinces=STATES.filter(s=>mCtl(s)===o).sort((a,b)=>a.n.localeCompare(b.n,'pt-BR'));if(!provinces.some(s=>s.id===seUI.p))seUI.p=mHome(o)?.id||provinces[0]?.id||null;
   const p=mS(seUI.p);
-  h+='<p class="cl-small">Setores têm manutenção semanal; os civis abastecem o mercado e armazenam parte da produção. A capacidade depende do financiamento industrial.</p>'+v33BuildTools(o);
-  h+='<label class="se-label" for="seProvinceSelect">Província</label><select class="se-input" id="seProvinceSelect">'+provinces.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===seUI.p?'selected':'')+'>'+esc(s.n)+' · '+seOccupiedSlots(s.id)+'/'+seSlots(s.id)+'</option>').join('')+'</select>';
-  if(p){const a=seArea(p.id),slots=seSlots(p.id),q=seQueued(p.id);h+='<div class="se-province"><div class="se-section"><div><b>'+esc(p.n)+'</b><small>'+seOccupiedSlots(p.id)+' / '+slots+' espaços utilizados</small></div>'+seBtn('loc',p.id,seIcon('map')+' Localizar')+'</div>'+v43InfrastructureHTML(p)+'<div class="se-slot-grid">'+Array.from({length:Math.max(slots,a.civil+a.military+q)},(_,i)=>'<div class="se-slot '+(i<a.civil?'civil':i<a.civil+a.military?'military':i<a.civil+a.military+q?'pending':'')+'">'+seIcon(i<a.civil?'factory':i<a.civil+a.military?'arsenal':i<a.civil+a.military+q?'clock':'diamond')+'</div>').join('')+'</div></div>'}
+  h+='<p class="cl-small">'+(militaryBuild?'Cada estado tem dez espaços militares. Fortes e quartéis compartilham esse limite; apenas um forte por estado.':'Setores têm manutenção semanal; os civis abastecem o mercado e armazenam parte da produção. A capacidade depende do financiamento industrial.')+'</p>'+v33BuildTools(o);
+  h+='<label class="se-label" for="seProvinceSelect">Província</label><select class="se-input" id="seProvinceSelect">'+provinces.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===seUI.p?'selected':'')+'>'+esc(s.n)+' · '+(militaryBuild?v46MilitaryUsed(s.id):seOccupiedSlots(s.id))+'/'+(militaryBuild?V46_MIL_SLOTS:seSlots(s.id))+'</option>').join('')+'</select>';
+  if(p&&militaryBuild){h+='<div class="se-province"><div class="se-section"><div><b>'+esc(p.n)+'</b></div>'+seBtn('loc',p.id,seIcon('map')+' Localizar')+'</div>'+v43InfrastructureHTML(p,true)+v46MilitaryGrid(p.id)+'</div>'}else if(p){const a=seArea(p.id),slots=seSlots(p.id),q=seQueued(p.id);h+='<div class="se-province"><div class="se-section"><div><b>'+esc(p.n)+'</b><small>'+seOccupiedSlots(p.id)+' / '+slots+' espaços utilizados</small></div>'+seBtn('loc',p.id,seIcon('map')+' Localizar')+'</div>'+v43InfrastructureHTML(p)+'<div class="se-slot-grid">'+Array.from({length:Math.max(slots,a.civil+a.military+q)},(_,i)=>'<div class="se-slot '+(i<a.civil?'civil':i<a.civil+a.military?'military':i<a.civil+a.military+q?'pending':'')+'">'+seIcon(i<a.civil?'factory':i<a.civil+a.military?'arsenal':i<a.civil+a.military+q?'clock':'diamond')+'</div>').join('')+'</div></div>'}
   h+='<div class="se-section"><h3>Fila de construção</h3><small>'+I.queue.filter(q=>q.o===o).length+' projetos</small></div>';
   const jobs=I.queue.filter(q=>q.o===o);h+=jobs.length?jobs.map((q,i)=>'<article class="se-job" data-v24-key="job-'+esc(q.id)+'"><div class="se-section">'+seIcon(SE_TYPES[q.kind].icon)+'<div class="se-flex"><b>'+esc(mS(q.p)?.n||q.p)+'</b><small>'+v43BuildName(q.kind)+(q.kind==='infrastructure'?' · nível '+(v43InfraLevel(q.p)+1):'')+' · '+(seControl(o,q.p)?'prioridade '+(i+1):'obra suspensa')+'</small></div><b>'+Math.floor(100*q.done/q.work)+'%</b></div><div class="se-progress"><i style="width:'+cl(q.done/q.work*100,0,100)+'%"></i></div><div class="se-section"><small>'+seNum(q.done)+' / '+q.work+' pontos de obra</small><div class="se-actions">'+seBtn('bup',q.id,'↑',i===0)+seBtn('bdown',q.id,'↓',i===jobs.length-1)+seBtn('bcancel',q.id,'Cancelar')+'</div></div></article>').join(''):'<div class="se-empty">Nenhuma obra na fila.</div>';
   h+='<small class="se-note">Uma obra por vez. Setores civis livres aceleram a primeira obra disponível. Cancelar recupera 80% da parte ainda não construída.</small>';
@@ -694,12 +698,12 @@ function sePanel(){
 }
 function seOpenTab(t){if(!['build','lines','stock'].includes(t))return;const changed=t!==seUI.tab;seUI.tab=t;sePanel();if(changed)$('#panel').scrollTop=0;dirty=true}
 function seMapMode(){return mode==='game'&&!!S?.industry&&openP==='sec'&&seUI.tab==='build'}
-function seMapDraw(){if(!seMapMode())return;seMapHit=[];const o=S.pid;ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.k,view.k);
+function seMapDraw(){if(!seMapMode())return;seMapHit=[];const o=S.pid,militaryBuild=v46MilitaryMode();ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.k,view.k);
  const own=STATES.filter(s=>mCtl(s)===o&&visibleBounds(s.bounds));
- for(const s of own){const used=seOccupiedSlots(s.id),cap=seSlots(s.id);ctx.fillStyle=!seControl(o,s.id)?'#b95e535e':s.id===seUI.p?'#e8bf5970':(v33BuildKind==='infrastructure'?!v43InfraMapAvailable(o,s.id):used>=cap)?'#52617d55':'#40ab9166';ctx.fill(s.path,'evenodd');ctx.strokeStyle=s.id===seUI.p?'#ffe4a0':'#91cebb';ctx.lineWidth=(s.id===seUI.p?2.5:.85)/view.k;ctx.stroke(s.path)}
+ for(const s of own){const used=militaryBuild?v46MilitaryUsed(s.id):seOccupiedSlots(s.id),cap=militaryBuild?V46_MIL_SLOTS:seSlots(s.id);ctx.fillStyle=!seControl(o,s.id)?'#b95e535e':s.id===seUI.p?'#e8bf5970':(v33BuildKind==='infrastructure'?!v43InfraMapAvailable(o,s.id):militaryBuild?!v46MilitaryMapAvailable(o,s.id,v33BuildKind):used>=cap)?'#52617d55':'#40ab9166';ctx.fill(s.path,'evenodd');ctx.strokeStyle=s.id===seUI.p?'#ffe4a0':'#91cebb';ctx.lineWidth=(s.id===seUI.p?2.5:.85)/view.k;ctx.stroke(s.path)}
  ctx.restore();const placed=[];
- for(const s of [...own].sort((a,b)=>Number(b.id===seUI.p)-Number(a.id===seUI.p)||b.a-a.a)){const [px,py]=projected(...s.p),x=px*view.k+view.x,y=py*view.k+view.y;if(x<0||x>innerWidth||y<50||y>innerHeight)continue;const a=seArea(s.id),q=seQueued(s.id),used=a.civil+a.military+q;if(view.k<3.2&&!used&&s.id!==seUI.p&&v33BuildKind!=='infrastructure')continue;const w=50,h=25;if(s.id!==seUI.p&&placed.some(v=>Math.abs(v.x-x)<w+4&&Math.abs(v.y-y)<h+4))continue;placed.push({x,y});
-  ctx.fillStyle='#182e3de8';ctx.fillRect(x-w/2,y-h/2,w,h);ctx.strokeStyle=s.id===seUI.p?'#ffd38b':'#acbbad';ctx.lineWidth=1.2;ctx.strokeRect(x-w/2,y-h/2,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 11px sans-serif';ctx.fillStyle='#f7e8c8';ctx.fillText(used+'/'+seSlots(s.id),x,y-5);ctx.font='10px sans-serif';if(v33BuildKind==='infrastructure'){ctx.fillStyle=v43InfraPending(s.id)?'#ffc666':'#a5d9ad';ctx.fillText('I '+v43InfraLevel(s.id)+'/5',x,y+6)}else{ctx.fillStyle='#a5d9ad';ctx.fillText('C '+a.civil,x-12,y+6);ctx.fillStyle='#dfbc89';ctx.fillText('M '+a.military,x+12,y+6)}if(q){ctx.fillStyle='#ffc666';ctx.fillRect(x-w/2,y+h/2-2,w*cl(q/Math.max(1,seSlots(s.id)),0,1),2)}seMapHit.push({p:s.id,x,y})
+ for(const s of [...own].sort((a,b)=>Number(b.id===seUI.p)-Number(a.id===seUI.p)||b.a-a.a)){const [px,py]=projected(...s.p),x=px*view.k+view.x,y=py*view.k+view.y;if(x<0||x>innerWidth||y<50||y>innerHeight)continue;const a=seArea(s.id),q=militaryBuild?v46MilQueued(s.id):seQueued(s.id),used=militaryBuild?v46MilitaryUsed(s.id):a.civil+a.military+q;if(view.k<3.2&&!used&&s.id!==seUI.p&&v33BuildKind!=='infrastructure')continue;const w=50,h=25;if(s.id!==seUI.p&&placed.some(v=>Math.abs(v.x-x)<w+4&&Math.abs(v.y-y)<h+4))continue;placed.push({x,y});
+  ctx.fillStyle='#182e3de8';ctx.fillRect(x-w/2,y-h/2,w,h);ctx.strokeStyle=s.id===seUI.p?'#ffd38b':'#acbbad';ctx.lineWidth=1.2;ctx.strokeRect(x-w/2,y-h/2,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 11px sans-serif';ctx.fillStyle='#f7e8c8';ctx.fillText(used+'/'+(militaryBuild?V46_MIL_SLOTS:seSlots(s.id)),x,y-5);ctx.font='10px sans-serif';if(v33BuildKind==='infrastructure'){ctx.fillStyle=v43InfraPending(s.id)?'#ffc666':'#a5d9ad';ctx.fillText('I '+v43InfraLevel(s.id)+'/5',x,y+6)}else if(militaryBuild){ctx.fillStyle='#a5d9ad';ctx.fillText('Q '+(a.barracks||0),x-12,y+6);ctx.fillStyle='#dfbc89';ctx.fillText('F '+(a.fort||0),x+12,y+6)}else{ctx.fillStyle='#a5d9ad';ctx.fillText('C '+a.civil,x-12,y+6);ctx.fillStyle='#dfbc89';ctx.fillText('M '+a.military,x+12,y+6)}if(q){ctx.fillStyle='#ffc666';ctx.fillRect(x-w/2,y+h/2-2,w*cl(q/Math.max(1,militaryBuild?V46_MIL_SLOTS:seSlots(s.id)),0,1),2)}seMapHit.push({p:s.id,x,y})
  }ctx.restore()}
 function seMapClick(e){if(!seMapMode()||!drag||drag.m>=5||e.button===2)return false;const h=seMapHit.find(v=>Math.abs(v.x-e.clientX)<27&&Math.abs(v.y-e.clientY)<15),p=h?mS(h.p):mProvAt(e.clientX,e.clientY);drag=null;cv.style.cursor='grab';e.stopImmediatePropagation();if(!p||mCtl(p)!==S.pid){toast('Escolha uma província do seu país.');return true}seUI.p=p.id;sePanel();dirty=true;return true}
 function seAct(act,id){const o=S.pid,r=seCountry(o);if(act==='tab')return seOpenTab(id);if(act==='loc'){const s=mS(id);if(s){seUI.p=id;clFocus(id)}}if(act==='build'){const q=seBuild(o,seUI.p,id);toast(q.ok?'Construção adicionada à fila.':q.why)}
@@ -715,7 +719,7 @@ $('#panel').addEventListener('change',e=>{if(openP!=='sec'||mode!=='game')return
 {const old=milInit;milInit=function(st){old(st);seInit()}}
 {const old=panel;panel=function(){old();if(openP==='sec'&&S?.industry){sePanel();$('#panel').hidden=false;$('#sel').hidden=true}else if(mode==='game')dirty=true}}
 {const old=upd;upd=function(){old();if(openP==='sec'&&mode==='game'&&S?.industry&&S.industry.ui&&!/SELECT|INPUT/.test(document.activeElement?.tagName||''))sePanel()}}
-{const old=milDraw;milDraw=function(){if(seMapMode()){S.mil.hit=[];S.mil.bhit=[];S.mil.shit=[];S.mil.fhit=[];seMapDraw();return}old()}}
+{const old=milDraw;milDraw=function(){if(seMapMode()){S.mil.hit=[];S.mil.bhit=[];S.mil.shit=[];S.mil.fhit=[];S.mil.nbhit34=[];seMapDraw();return}old()}}
 
 /* V12 — ícones originais, composição visual e informações de jogo. */
 function seModelStats(s,o=S.pid,stock=false){
@@ -946,7 +950,7 @@ function v14Formation(list,T,def,W){return V14_LANES.map((lane,i)=>{
  const entries=list.map(u=>{const c=clComp(u),f={},r={};for(const k of ['i','c','a']){const n=u.n*c[k]*V14_POS_WEIGHTS[k][i];r[k]=n*V14_REAR_SHARE[k];f[k]=n-r[k]}return {id:u.id,u,front:Object.values(f).reduce((n,v)=>n+v,0),rear:Object.values(r).reduce((n,v)=>n+v,0),f,r}});
  const frontBy={i:0,c:0,a:0},rearBy={i:0,c:0,a:0};for(const e of entries)for(const k of ['i','c','a']){frontBy[k]+=e.f[k];rearBy[k]+=e.r[k]}
  const front=entries.reduce((s,e)=>s+e.front,0),rear=entries.reduce((s,e)=>s+e.rear,0),n=front+rear,eng=Math.min(front+rear*.65,W*lane.width),scale=eng/Math.max(.001,front+rear*.65);let at=0,df=0,br=0;
- for(const e of entries){const u=e.u,q=clQuality(u),m=v14Mods(u),effective=e.front+e.rear*.65,k=effective*scale,c=Object.fromEntries(['i','c','a'].map(type=>[type,(e.f[type]+e.r[type]*.65)/Math.max(.001,effective)]));at+=k*q*(V40_ROLES.i.atk*c.i+V40_ROLES.c.atk*T[3]*c.c+V40_ROLES.a.atk*c.a)*(1+.35*mTech(u.o))*m.atk;df+=k*q*v40Role(c,'def')*(def?T[1]:1)*m.def;br+=q*seBreakthrough(k,c)*m.atk*(1+v40BreachBonus(u.o,c))}
+ for(const e of entries){const u=e.u,q=clQuality(u),m=v14Mods(u),national=v46LandNational(u,def),effective=e.front+e.rear*.65,k=effective*scale,c=Object.fromEntries(['i','c','a'].map(type=>[type,(e.f[type]+e.r[type]*.65)/Math.max(.001,effective)]));at+=k*q*(V40_ROLES.i.atk*c.i+V40_ROLES.c.atk*T[3]*c.c+V40_ROLES.a.atk*c.a)*(1+.35*mTech(u.o))*m.atk*national.atk;df+=k*q*v40Role(c,'def')*(def?T[1]:1)*m.def*national.def;br+=q*seBreakthrough(k,c)*m.atk*national.atk*(1+v40BreachBonus(u.o,c))}
  return {...lane,entries,front,rear,frontBy,rearBy,n,eng,at,df,br,mor:entries.reduce((s,e)=>s+(e.front+e.rear)*e.u.mor,0)/Math.max(.001,n)}
  })}
 function v14SnapshotLane(l){return {key:l.key,front:l.front,rear:l.rear,frontBy:{...l.frontBy},rearBy:{...l.rearBy},n:l.n,eng:l.eng,at:l.at,df:l.df,mor:l.mor}}
@@ -958,7 +962,7 @@ clBattle=function(list,w){const M=S.mil,pid=list[0].p,s=mS(pid),T=MT[mTerr(s)],k
  if(!b?.active){const controller=mHold(s),xDef=X.some(a=>clFriendly(a.o,controller)),yDef=Y.some(a=>clFriendly(a.o,controller)),xArrival=Math.min(...X.map(a=>a.arr??-1)),yArrival=Math.min(...Y.map(a=>a.arr??-1)),defSide=xDef&&!yDef?'a':yDef&&!xDef?'b':xArrival<=yArrival?'a':'b';b=M.bt[key]={id:key,pid,wid:w.id,side:defSide,start:S.t,day:S.t,da:0,dd:0,active:true};if(list.some(a=>a.o===S.pid))log('Batalha iniciada em '+s.n+'.')}
  const A=b.side==='a'?Y:X,D=b.side==='a'?X:Y,W=cl(Math.sqrt(s.a)/8*T[2],8,44);for(const u of list){clClear(u);u.bt=S.t;u.retreating=false}
  const aTotal=clSum(A),dTotal=clSum(D),aF=v14Formation(A,T,false,W),dF=v14Formation(D,T,true,W),round=v14LaneRound(aF,dF);let lA=0,lD=0;const fieldXP=new Set(),localXP=new Set();
- for(const [side,isA] of [[A,true],[D,false]])for(const u of side){const q=round.accum.get(u.id);if(!q)continue;const mods=v14Mods(u),L=clLoss(u,Math.min(u.n*.07,q.loss),w);if(isA)lA+=L;else lD+=L;if(!M.a[u.id])continue;u.mor=cl(u.mor-q.morale/mods.org,0,100);u.sup=cl(u.sup-q.supply/mods.log,0,100);u.eq=cl(u.eq-q.equip,0,100);u.exp=Math.min(100,u.exp+.18);const lg=v14General(u);if(lg&&!localXP.has(lg.id)){localXP.add(lg.id);v14Gain(lg,.6)}const f=v14Field(u.o);if(f&&!fieldXP.has(f.id)){fieldXP.add(f.id);v14Gain(f,.4)}}
+ for(const [side,isA] of [[A,true],[D,false]])for(const u of side){const q=round.accum.get(u.id);if(!q)continue;const mods=v14Mods(u),L=clLoss(u,Math.min(u.n*.07,q.loss),w);if(isA)lA+=L;else lD+=L;if(!M.a[u.id])continue;u.mor=cl(u.mor-q.morale/(mods.org*v46LandNational(u,false).org),0,100);u.sup=cl(u.sup-q.supply/mods.log,0,100);u.eq=cl(u.eq-q.equip,0,100);u.exp=Math.min(100,u.exp+.18);const lg=v14General(u);if(lg&&!localXP.has(lg.id)){localXP.add(lg.id);v14Gain(lg,.6)}const f=v14Field(u.o);if(f&&!fieldXP.has(f.id)){fieldXP.add(f.id);v14Gain(f,.4)}}
  b.day=S.t;b.da+=lA;b.dd+=lD;b.dailyA=lA;b.dailyD=lD;b.A=[...new Set(A.map(u=>u.o))];b.D=[...new Set(D.map(u=>u.o))];b.att=b.A[0];b.def=b.D[0];b.ids=A.concat(D).map(u=>u.id);
  const liveA=A.filter(u=>M.a[u.id]),liveD=D.filter(u=>M.a[u.id]);for(const L of [liveA,liveD]){const morale=clMean(L,'mor');for(const u of L)if(u.mor<=13||morale<19||u.eq<=6||u.sup<=5)clRetreat(u,w)}
  const ar=liveA.filter(u=>M.a[u.id]&&!u.retreating),dr=liveD.filter(u=>M.a[u.id]&&!u.retreating);Object.assign(b,{an:clSum(ar),dn:clSum(dr),aTotal,dTotal,aeng:aF.reduce((n,l)=>n+l.eng,0),deng:dF.reduce((n,l)=>n+l.eng,0),am:clMean(ar,'mor'),dm:clMean(dr,'mor'),as:clMean(ar,'sup'),ds:clMean(dr,'sup'),aeq:clMean(ar,'eq'),deq:clMean(dr,'eq'),width:W,adv:round.adv,lanes:round.lanes,formationDay:S.t,aCommander:v14BattleOfficer(A),dCommander:v14BattleOfficer(D)});
@@ -1073,13 +1077,13 @@ function v15MapUp(e){if(!drag)return;const d=drag;drag=null;v15SelectionVisual(n
  if(mode==='setup'){let id=pickAt(e.clientX,e.clientY),t=id&&(ENTM[id].owner||id);if(t&&RAWM[t])pick(t,true);else if(t)toast(ENTM[t].name+' — território histórico (não jogável).');return}
  if(mode!=='game'||!M)return;
  if(seMapMode()){const h=seMapHit.find(v=>Math.abs(v.x-e.clientX)<27&&Math.abs(v.y-e.clientY)<15),p=h?mS(h.p):mProvAt(e.clientX,e.clientY);v33BuildClick(p);return}
- const fleet=v34FleetHit(e.clientX,e.clientY);if(fleet){v34Select(M.f[fleet.id]);return}
- const navalBattle=(M.nbhit34||[]).find(h=>Math.hypot(e.clientX-h.x,e.clientY-h.y)<13);if(navalBattle){openP='war';M.tab='na';v34Page='battles';panel();return}
+ const battleHit=v47Hit(e.clientX,e.clientY);if(battleHit){v47OpenBattle(battleHit.kind,battleHit.id);return}
+ v47CloseBattle();const fleet=v34FleetHit(e.clientX,e.clientY);if(fleet){v34Select(M.f[fleet.id]);return}
  if(v34SeaClick(e.clientX,e.clientY))return;
  v34Clear();
  const army=[...(M.hit||[])].reverse().find(h=>Math.abs(e.clientX-h.x)<33&&Math.abs(e.clientY-h.y)<12&&h.ids.some(id=>M.a[id]?.o===S.pid));
  if(army){const ids=army.ids.filter(id=>M.a[id]?.o===S.pid);clSelect(e.shiftKey?[...M.selIds,...ids]:ids);M.order=null;openP='war';M.tab='ar';panel();return}
- const battle=(M.bhit||[]).find(b=>Math.hypot(b.x-e.clientX,b.y-e.clientY)<15),siege=(M.shit||[]).find(b=>Math.hypot(b.x-e.clientX,b.y-e.clientY)<13);if(battle||siege){openP='war';M.tab='ba';panel();return}
+ // Combat markers are handled before army and fleet selection.
  if(!e.shiftKey){clSelect([]);M.order=null;if(openP==='war')milPanel()}let id=pickAt(e.clientX,e.clientY),st=showStates&&view.k>=2.4&&!postHit?stateAt(e.clientX,e.clientY,!id||claimHit?'FREE':id):null;if(st)selectProvince(st);else select(id);mapHover(e)
 }
 cv.onpointerdown=v15MapDown;cv.onpointermove=v15MapMove;cv.onpointerup=v15MapUp;cv.onpointercancel=()=>{drag=null;v15Box=null;v15SelectionVisual(null);clearHover()};cv.onpointerleave=()=>{if(!drag)clearHover()};cv.onauxclick=e=>{if(e.button===1)e.preventDefault()};
@@ -2390,7 +2394,7 @@ const V27_LESSONS=[
  {icon:'⚔',title:'Conflitos e justificações de guerra',lead:'A guerra é uma simulação abstrata. Prepare reivindicações na diplomacia antes de declarar guerra; o painel mostra objetivos, progresso e exaustão.',steps:[
  ['Consulte Diplomacia','A aba Exército → Diplomacia apresenta relações, alianças e opções de guerra ou paz, de acordo com as regras da simulação.'],
  ['Acompanhe o conflito','Clique no escudo com espadas e porcentagem para abrir a situação da guerra. A barra compara os dois lados.'],
- ['Leia a interface de batalhas','Batalhas mostra as divisões envolvidas, os indicadores de prontidão e as áreas centro e flancos. Consulte as dicas de cada atributo.'],
+ ['Leia a interface de batalhas','Clique no círculo de combate no mapa para abrir o painel individual. A lista de combates é compacta; cercos têm guarnição, avanço territorial e ordens. Consulte as dicas de cada atributo.'],
  ['Justifique e aguarde','Clique com o botão direito no país e abra Diplomacia. Selecione o objetivo, pague poder político e aguarde. Ao atingir 100%, os objetivos válidos do vencedor são aplicados automaticamente.']],
  good:'Verde no seletor indica reivindicações escolhidas; o placar positivo favorece o seu lado.',bad:'Vermelho no placar indica desvantagem. Exaustão de guerra elevada pode provocar capitulação.',
  q:'O que acontece quando o progresso de guerra chega a 100% para um lado?',answers:['A guerra continua indefinidamente','O mercado fecha','A capitulação aplica os objetivos justificados'],correct:2,why:'As reivindicações válidas do vencedor são aplicadas automaticamente.'},
@@ -3976,7 +3980,7 @@ function v33NavalPanel(){
  if(t)h+='<p>Destino: '+esc(t.port?mS(t.port)?.n||MZ[t.path.at(-1)][0]:MZ[t.path.at(-1)][0])+' · '+Math.max(1,t.left)+' dias no trecho'+(v33NavalHostile(f)?' · parado em combate':'')+'</p>';
  h+='<div class="v33-fleet-controls"><select class="se-input" id="v33-zone-'+f.id+'" '+(locked?'disabled':'')+'>'+MZ.map((z,i)=>'<option value="'+i+'" '+(i===f.z?'selected':'')+'>'+esc(z[0])+'</option>').join('')+'</select><button class="btn s" data-v33-act="patrol" data-id="'+f.id+'" '+(locked?'disabled':'')+'>Patrulhar</button><select class="se-input" id="v33-port-'+f.id+'" '+(locked?'disabled':'')+'>'+portOpts+'</select><button class="btn s" data-v33-act="dock" data-id="'+f.id+'" '+(locked||!ports.length?'disabled':'')+'>Atracar</button></div></article>'
  }
- const related=b=>b.a.includes(o)||b.b.includes(o);h+='<h3>Batalhas navais em curso</h3>'+(Object.values(N.battles).filter(related).map(b=>v33NavalCard(b)).join('')||'<p class="cl-small">Nenhuma batalha naval.</p>')+'<h3>Histórico naval</h3>'+N.history.filter(related).slice(0,8).map(b=>v33NavalCard(b,true)).join('');
+ const related=b=>b.a.includes(o)||b.b.includes(o);h+='<h3>Batalhas navais em curso</h3>'+(Object.values(N.battles).filter(related).map(b=>v47BattleRow('naval',b)).join('')||'<p class="cl-small">Nenhuma batalha naval.</p>')+'<h3>Histórico naval</h3>'+N.history.filter(related).slice(0,8).map(b=>v47BattleRow('naval',b,true)).join('');
  v24PatchPanel($('#panel'),h);S.mil.ui=0;v17Decorate()
 }
 {const prev=milPanel;milPanel=function(){if(mode==='game'&&S?.mil?.tab==='na'&&openP==='war')return v33NavalPanel();return prev()}}
@@ -4036,7 +4040,7 @@ function v33ColDraw(){const C=v33ColState();ctx.save();ctx.setTransform(dpr,0,0,
 V17_ROUTES.eco.push(['col','Colonização','world']);V32_ROUTE.col='C';
 {const prev=panel;panel=function(){const r=prev();if(mode==='game'&&openP==='col'){v33ColPanel();$('#panel').hidden=false;$('#sel').hidden=true}return r}}
 {const prev=upd;upd=function(){const r=prev();if(mode==='game'&&openP==='col')v33ColPanel();return r}}
-{const prev=milDraw;milDraw=function(){if(mode==='game'&&openP==='col'){S.mil.hit=[];S.mil.bhit=[];S.mil.shit=[];S.mil.fhit=[];v33ColDraw();return}prev()}}
+{const prev=milDraw;milDraw=function(){if(mode==='game'&&openP==='col'){S.mil.hit=[];S.mil.bhit=[];S.mil.shit=[];S.mil.fhit=[];S.mil.nbhit34=[];v33ColDraw();return}prev()}}
 {const prev=day;day=function(){const t=S?.t,r=prev();if(mode==='game'&&S?.t!==t)v33ColTick();return r}}
 
 /* Name and original flag editor. No external files are necessary. */
@@ -4242,7 +4246,7 @@ v33NavalPanel=function(){
  const o=S.pid,c=S.c[o],N=v33SeaState(),ports=v33Ports(o),fleets=v33FleetList(o),f=v34Selected(),price=.1*mPriceIndex(o),related=b=>b.a.includes(o)||b.b.includes(o);
  let h='<div class="cl-head"><div><h2>Marinha</h2><small>'+ (V34_P.length-1)+' províncias navais · portos e esquadras</small></div></div>'+v14Tabs('na')+'<div class="v34-subtabs">'+[['fleets','⚓ Frotas'],['officers','♜ Almirantado'],['battles','⚔ Batalhas']].map(([k,n])=>'<button class="btn s '+(v34Page===k?'v34-active':'')+'" data-v34="page" data-id="'+k+'">'+n+'</button>').join('')+'</div><div class="v33-metrics"><div><small>Navios</small><b>'+Math.round(mShips(o))+'</b></div><div><small>Em missão</small><b>'+fleets.filter(f=>!f.docked33).length+'</b></div><div><small>Portos</small><b>'+ports.length+'</b></div></div>';
  if(v34Page==='officers')h+=v34OfficerPanel(f);
- else if(v34Page==='battles')h+='<h3>Batalhas em curso</h3>'+(Object.values(N.battles).filter(related).map(b=>v33NavalCard(b)).join('')||'<p class="cl-small">Nenhuma batalha naval.</p>')+'<h3>Histórico naval</h3>'+(N.history.filter(related).slice(0,12).map(b=>v33NavalCard(b,true)).join('')||'<p class="cl-small">Sem batalhas encerradas.</p>');
+ else if(v34Page==='battles')h+='<h3>Batalhas em curso</h3>'+(Object.values(N.battles).filter(related).map(b=>v47BattleRow('naval',b)).join('')||'<p class="cl-small">Nenhuma batalha naval.</p>')+'<h3>Histórico naval</h3>'+(N.history.filter(related).slice(0,12).map(b=>v47BattleRow('naval',b,true)).join('')||'<p class="cl-small">Sem batalhas encerradas.</p>');
  else{
   h+='<div class="v34-map-guide"><span>🖱 Clique na frota para selecionar</span><span>⌖ Clique direito no mar ou porto para enviar</span><button class="btn s" data-v34="overlay" title="Exibir fronteiras navais também fora do painel">'+(v34Overlay?'Ocultar mapa naval fora da aba':'Manter mapa naval visível')+'</button></div>'+v34ProvinceCard(v34Inspect,f);
   if(f)h+=v34FleetCard(f,true,ports);
@@ -4976,10 +4980,13 @@ seRunProduction=function(o,cap){
 function v41TradeValue(x,n,buy){const scarcity=cl(((x?.dem||0)-(x?.sup||0))/Math.max(1,x?.dem||0,x?.sup||0),-.55,.55);return (x?.p||0)/40000*n*(buy?1.12:.70+.18*scarcity)}
 {const old=natWeekly;natWeekly=function(c,g,inc,ex,intr,war,tariff=0,cap){const sectors=hasState(c.id,S)?v41SectorCost(c,cap):0;old(c,g,inc,ex+sectors,intr,war,tariff);const w=natBudget(c).week;w.civil=ex;w.sectors=sectors}}
 v28InitialFiscal=function(c){
- const g=Math.max(.001,gdp(c)),fx=v15Effects(c),f=v24Fiscal(c),spend=.95,defense=.95;
- for(const [k] of V24_EXP)f.expenses[k]=spend;f.defense=defense;c.spend=spend;
- const cost=V41_CIVIL_BASE*spend*(1+fx.spend)+(natEstimateDefense(c.id)*defense+v41SectorCost(c))*52/g+c.debt/g*.04;
- const rate=cl((cost+.0015)/(Math.max(.45,v41Funding(c).collection)*(1+fx.rev)),.065,.16);
+ const g=Math.max(.001,gdp(c)),f=v24Fiscal(c);let spend=.95,defense=.95;
+ const configure=()=>{for(const [k] of V24_EXP)f.expenses[k]=k==='administration'?Math.max(.90,spend):spend;f.defense=defense;c.spend=v24Weighted(V24_EXP,f.expenses)};
+ configure();const target=g*.0015/52;let p=v24Projection(c);
+ const needed=()=>c.tax*(p.expense-p.occupation-p.tariffs+target)/Math.max(.00000001,p.taxTotal);
+ let rate=needed();
+ while(rate>.155&&spend>.750001){spend=Math.max(.75,spend-.025);defense=Math.max(.80,defense-.015);configure();p=v24Projection(c);rate=needed()}
+ rate=cl(rate,.065,.16);
  for(const [k] of V24_TAX)f.taxes[k]=rate;c.tax=rate;c.fiscal28Ready=true;
 };
 function v41Percent(n){const p=Math.abs(n)*100;return (n>=0?'+':'−')+(p>0&&p<.1?p.toLocaleString('pt-BR',{maximumFractionDigits:3}):f1(p))+'%'}
@@ -5143,7 +5150,7 @@ investProvince=function(id){
  v33BuildNotice='✓ Infraestrutura de '+s.n+' adicionada à fila.';seUI.p=id;openP='sec';seUI.tab='build';v33BuildKind=null;panel();selectProvince(s);upd();return true;
 };
 function v43CompleteConstruction(q,I){
- const p=mS(q.p);if(q.kind==='infrastructure'){
+ const p=mS(q.p);if(v46IsMilitary(q.kind)&&(v46MilitaryBuilt(q.p)>=V46_MIL_SLOTS||(q.kind==='fort'&&(seArea(q.p).fort||0)>=1))){I.queue=I.queue.filter(x=>x!==q);if(S.c[q.o])natCredit(S.c[q.o],q.cost*.8*cl(1-q.done/q.work,0,1),'Estorno de obra militar incompatível');dirty=true;return}if(q.kind==='infrastructure'){
   const level=v43InfraLevel(q.p);S.provinceDev??={};S.provinceDev[q.p]=Math.min(V43_INFRA_MAX,level+1);
   if(level<V43_INFRA_MAX){
    S.c[q.o].pc*=1+.009*Math.max(0,p?.w||0); // Preserve the original regional development benefit.
@@ -5155,9 +5162,9 @@ function v43CompleteConstruction(q,I){
  }
  I.queue=I.queue.filter(x=>x!==q);dirty=true;
 }
-function v43InfrastructureHTML(p){
+function v43InfrastructureHTML(p,military=false){
  const lv=v43InfraLevel(p.id),q=v43InfraPending(p.id);
- return '<div class="v43-infrastructure" data-v24-key="infra-'+esc(p.id)+'"><div><span>'+seIcon('hammer')+' Infraestrutura</span><b>Nível '+lv+' / '+V43_INFRA_MAX+'</b></div><div class="v43-levels">'+Array.from({length:V43_INFRA_MAX},(_,i)=>'<i class="'+(i<lv?'built':q&&i===lv?'building':'')+'" title="Nível '+(i+1)+'"></i>').join('')+'</div><small>+'+(lv*V43_INFRA_SLOTS)+' espaços desbloqueados'+(q?' · Nível '+(lv+1)+' em construção ('+Math.floor(q.done/q.work*100)+'%)':lv===V43_INFRA_MAX?' · Nível máximo':' · Próximo nível: +'+V43_INFRA_SLOTS+' espaços')+'</small></div>';
+ return '<div class="v43-infrastructure" data-v24-key="infra-'+esc(p.id)+'"><div><span>'+seIcon('hammer')+' Infraestrutura</span><b>Nível '+lv+' / '+V43_INFRA_MAX+'</b></div><div class="v43-levels">'+Array.from({length:V43_INFRA_MAX},(_,i)=>'<i class="'+(i<lv?'built':q&&i===lv?'building':'')+'" title="Nível '+(i+1)+'"></i>').join('')+'</div><small>'+(military?'Não altera os 10 espaços militares.':('+'+(lv*V43_INFRA_SLOTS)+' espaços econômicos desbloqueados'))+''+(q?' · Nível '+(lv+1)+' em construção ('+Math.floor(q.done/q.work*100)+'%)':lv===V43_INFRA_MAX?' · Nível máximo':military?'':' · Próximo nível: +'+V43_INFRA_SLOTS+' espaços')+'</small></div>';
 }
 v33BuildTools=function(o){
  const c=S.c[o],p=seUI.p;
@@ -5461,10 +5468,10 @@ const v45Set=(c,k,v=true)=>v45Data(c).flags[k]=v;
 function v45M(c,k,n){const m=v45Data(c).meters;return m[k]=cl((m[k]||0)+n,k==='court'?-100:0,['feudal','central'].includes(k)?500:100)}
 function v45Value(c,k){return v45Data(c).meters[k]||0}
 function v45Mod(c,id,label,fx,days=0){const d=v45Data(c);if(d.mods[id]?.fx.stabDelta)v30Bump(c,'stab',-d.mods[id].fx.stabDelta);d.mods[id]={label,fx,end:days?S.t+days:0};if(fx.stabDelta)v30Bump(c,'stab',fx.stabDelta)}
-function v45Mods(c,k){if(!S?.mil||!c)return 0;const d=S.italy45?.nations?.[c.id],m=d?.meters||{},f=d?.flags||{};let n=0;for(const mod of Object.values(d?.mods||{}))if(!mod.end||mod.end>S.t)n+=mod.fx[k]||0;
+function v45Mods(c,k){if(!S?.mil||!c)return 0;const d=V45_ITALIANS.includes(c.id)?v45Data(c):S.italy45?.nations?.[c.id],m=d?.meters||{},f=d?.flags||{};let n=0;for(const mod of Object.values(d?.mods||{}))if(!mod.end||mod.end>S.t)n+=mod.fx[k]||0;
  if(c.id==='VEN'&&!f.fallen&&m.olig>50){if(k==='pp')n-=.25;if(k==='org')n-=.20}
  if(c.id==='VEN'&&k==='tax'&&!f.fallen)n+=(m.trade-50)*.003;
- if(c.id==='NAP'&&m.feudal>250){if(k==='tax')n-=.30;if(k==='mp')n-=.25}
+ if(c.id==='NAP'&&m.feudal>250){const burden=cl((m.feudal-250)/250,0,1);if(k==='tax')n-=.30*burden;if(k==='mp')n-=.25*burden}
  if(c.id==='SAR'&&f.yoke&&!f.free&&k==='pp')n-=.50;
  if(c.id==='SAR'&&v45Year()<1792&&Math.abs((m.fr||50)-(m.au||50))>35&&k==='pp')n-=.12;
  return cl(n,-.8,1.5)
@@ -5477,12 +5484,12 @@ function v45Relation(a,b,n=0){let r=v45Root().relations,key=mKey(typeof a==='str
 function v45Ally(a,b){if(hasState(a,S)&&hasState(b,S)&&!mAtWar(a,b)){S.mil.al[mKey(a,b)]=1;v45Relation(a,b,20);return true}return false}
 function v45Subject(c,o){if(!S.c[o]||o===c.id)return false;c.subjectOf=o;v45Ally(c.id,o);return true}
 function v45Free(c){if(c.subjectOf){delete S.mil.al[mKey(c.id,c.subjectOf)];delete c.subjectOf}return true}
-function v45Transfer(ids,to,allowed=null){const moves=[];if(!S.c[to])return false;for(const id of ids){const p=mS(id),from=p&&mCtl(p);if(!p||from===to||!from||allowed&&!allowed.includes(from))continue;moves.push({ids:[id],from:[from],to,econ:'always'})}if(!moves.length)return true;historyTransfer(S,{moves,create:hasState(to,S)?[]:[to],claims:[],updates:{}});refreshRegionTotals(S);milReconcile();v44AdminInvalidate();dirty=true;return true}
+function v45Transfer(ids,to,allowed=null){const moves=[];if(!S.c[to]&&!HIST_NATIONS[to])return false;for(const id of ids){const p=mS(id),from=p&&mCtl(p);if(!p||from===to||!from||allowed&&!allowed.includes(from))continue;moves.push({ids:[id],from:[from],to,econ:'always'})}if(!moves.length)return ids.every(id=>mS(id)&&mCtl(mS(id))===to);const res=historyTransfer(S,{moves,create:hasState(to,S)?[]:[to],claims:[],updates:{}});refreshRegionTotals(S);milReconcile();v44AdminInvalidate();dirty=true;return moves.every(m=>mCtl(mS(m.ids[0]))===to)}
 function v45Held(o,ids){return ids.every(id=>mS(id)&&[o].includes(mHold(mS(id))))}
 function v45Own(o,ids){return ids.every(id=>mS(id)&&mCtl(mS(id))===o)}
 function v45War(o,t,provs=[],label=''){if(!hasState(o,S)||!hasState(t,S)||o===t)return false;const p=provs.filter(id=>mS(id)&&mCtl(mS(id))===t);let w=mWar(o,t);if(!w){delete S.mil.al[mKey(o,t)];delete S.mil.tr[mKey(o,t)];w=v37PriorDeclare(o,t,p.length?'conq':'hum',p)}if(!w)return false;w.claims37??=[];if(!w.claims37.some(q=>q.o===o&&q.t===t))w.claims37.push({id:'italy45-'+w.id+'-'+o,o,t,type:p.length?'annex':'humiliate',provs:p,ideology:null});if(label)w.title=label;return w}
 function v45Peace(a,b,why){const w=mWar(a,b);if(w)v44WhitePeace(w,why)}
-function v45Militia(c,n,name='Milícia',size=2){const p=mHome(c.id);if(!p)return;for(let i=0;i<n;i++){const a=mNewArmy(c.id,p.id,size,45);a.nm=name+' · '+(i+1);a.capacity=size;a.eq=85;a.mor=80;a.sup=85;v45Set(c,'lastMilitia',S.t)}}
+function v45Militia(c,n,name='Milícia',size=2){const q=v46MilitiaQuote(c,n,size);if(q.why||!seTake(c.id,q.equipment))return false;v31MpTake(c.id,n*size);for(let i=0;i<n;i++){const a=mNewArmy(c.id,q.p.id,size,name==='Regimento suíço'?80:45);a.nm=name+' · '+(i+1);a.capacity=size;a.u={...q.mix};a.eq=100;a.mor=name==='Regimento suíço'?90:80;a.sup=85;v45Set(c,'lastMilitia',S.t)}return true}
 function v45Ships(c,n){const p=v33Ports(c.id)[0];if(!p)return;let f=v33FleetList(c.id).find(a=>a.docked33&&a.port33===p.id);if(f)f.n+=n;else{f=mNewFleet(c.id,v33Zone(p.id),n);f.port33=f.home33=p.id;f.docked33=true;v33FleetInit(f)}}
 function v45Infra(c,ids,count=1,civil=0,max=false){for(const id of ids){const p=mS(id);if(!p||mCtl(p)!==c.id)continue;S.provinceDev??={};S.provinceDev[id]=max?5:Math.min(5,v43InfraLevel(id)+count);if(civil){const a=seArea(id);a.civil+=Math.min(civil,Math.max(0,seSlots(id)-seOccupiedSlots(id)))}}}
 function v45Stab(c,n){v30Bump(c,'stab',n)}
@@ -5490,7 +5497,7 @@ function v45Morale(c,n){const r=v45Root().morale;return r[c.id]=cl((r[c.id]??75)
 function v45Event(c,id,title,body,options,opts={}){const root=v45Root(),key=c.id+':'+id;if(root.events[key])return false;root.events[key]={key,o:c.id,id,title,body,opts:options.map(x=>({id:x[0],label:x[1],detail:x[2]||''})),created:S.t,seen:false,resolved:false,...opts};V45_EVENT_ACTIONS.set(key,options);v25News('politics',title,body,[c.id],false,'italy45:'+key);return true}
 const V45_EVENT_ACTIONS=new Map();
 function v45Notice(c,id,title,body){return v45Event(c,id,title,body,[['ok','Entendido','',()=>true]])}
-function v45EventAct(key,id){const e=v45Root().events[key];if(!e||e.resolved||e.o!==S.pid)return false;const opts=v45Events(S.c[e.o])[e.id]?.options||V45_EVENT_ACTIONS.get(key)||v45EventOptions(S.c[e.o],e.id);const q=opts?.find(x=>x[0]===id);if(!q)return false;const why=q[4]?.();if(why){toast(why);return false}const r=q[3]?.();if(r===false)return false;e.resolved=true;e.choice=id;v30Log(S.c[e.o],e.title,q[1]);return true}
+function v45EventAct(key,id,ai=false){const e=v45Root().events[key];if(!e||e.resolved||(!ai&&e.o!==S.pid)||(ai&&e.o===S.pid))return false;const opts=v45Events(S.c[e.o])[e.id]?.options||V45_EVENT_ACTIONS.get(key)||v45EventOptions(S.c[e.o],e.id);const q=opts?.find(x=>x[0]===id);if(!q)return false;const why=q[4]?.();if(why){if(!ai)toast(why);return false}const r=q[3]?.();if(r===false)return false;e.resolved=true;e.choice=id;v30Log(S.c[e.o],e.title,q[1]);return true}
 function v45EventOptions(c,id){return v45Events(c)[id]?.options||[['ok','Entendido','',()=>true]]}
 function v45Opt(id,label,detail,fn,need){return [id,label,detail,fn,need]}
 const v45Ok=()=>true;
@@ -5511,7 +5518,7 @@ function v45Events(c){const o=c.id,d=v45Data(c),f=d.flags,y=v45Year(),O=v45Opt;l
  if(o==='NAP'){
  add('parthenope','A República Partenopeia','A crise de 1799 divide a Coroa entre o continente e a Sicília. O futuro do reino está em disputa.',()=>y>=1799&&y<1815,[O('exile','Preservar a Coroa na Sicília','Apoio britânico e resistência à França.',()=>{v45Set(c,'napExile');v45Ally(o,'GBR');v45War(o,'FRA',[],'Crise Partenopeia');v45Stab(c,-15);return true}),O('republic','Aceitar a República Partenopeia','Alinhar-se à França e reformar o governo.',()=>{v45Set(c,'napRepublic');v45Subject(c,'FRA');v45Regime(c,'republican','congressional','República Partenopeia');return true})]);
  add('murat','O Reino de Murat','O domínio napoleônico modifica a organização do reino de Nápoles.',()=>y>=1808&&y<1815&&f.napRepublic,[O('accept','Reconhecer Joaquim Murat','A Coroa napoleônica assume o governo.',()=>{c.ruler='Joaquim Murat';v45Regime(c,'traditional','absolute','Reino de Murat');return true})]);
- add('caserta','O Decreto de Caserta','Após a queda de Napoleão, a administração discute a união entre Nápoles e a Sicília.',()=>y>=1816,[O('unite','Fundir as Duas Sicílias','Fernando I assume a Coroa unificada; separação da ilha +20.',()=>{v45Peace(o,'FRA','Restauração bourbônica');v45Free(c);v45Transfer(V45_SIC,o,['SIC']);c.name='Reino das Duas Sicílias';c.ruler='Fernando I';v45Regime(c,'traditional','absolute','Monarquia absolutista');v45Set(c,'two');return true}),O('autonomy','Preservar a autonomia siciliana','Cooperação entre as duas administrações sem anexação.',()=>{v45Set(c,'autonomy');v45Ally(o,'SIC');v45M(c,'separatism',-20);return true})]);
+ add('caserta','O Decreto de Caserta','Após a queda de Napoleão, a administração discute a união entre Nápoles e a Sicília.',()=>y>=1816,[O('unite','Fundir as Duas Sicílias','Fernando I assume a Coroa unificada; separação da ilha +20.',()=>{v45Peace(o,'FRA','Restauração bourbônica');v45Free(c);v45Transfer(V45_SIC,o,['SIC']);c.name='Reino das Duas Sicílias';c.ruler='Fernando I';v45Regime(c,'traditional','absolute','Monarquia absolutista');v45Set(c,'two');v45M(c,'separatism',20);return true}),O('autonomy','Preservar a autonomia siciliana','Cooperação entre as duas administrações sem anexação.',()=>{v45Set(c,'autonomy');v45Ally(o,'SIC');v45M(c,'separatism',-20);return true})]);
  add('nola','A Revolta de Nola','A Carbonária pressiona pela constituição. Guglielmo Pepe pede reformas.',()=>y>=1820&&y<=1821&&d.meters.carbon>=60,[O('austria','Aceitar temporariamente e chamar a Áustria','Dependência austríaca; Rei Perjuro: estabilidade -15.',()=>{v45Subject(c,'AUS');v45Mod(c,'perjuro','Rei Perjuro',{stabDelta:-15});return true}),O('pepe','Apoiar Guglielmo Pepe','Monarquia constitucional liberal; conflito com Áustria.',()=>{v45Free(c);v45Regime(c,'liberal','parliamentary','Monarquia constitucional');v45Set(c,'constitution');v45War('AUS',o,[],'Intervenção austríaca em Nápoles');return true})]);
  add('palermo','A Revolução de 12 de Janeiro em Palermo','A Sicília exige independência, enquanto os liberais de Nápoles pressionam a Coroa.',()=>y>=1848&&f.two,[O('crisis','Enfrentar a crise','A Sicília torna-se um estado rebelde; inicia-se o conflito dinástico.',()=>{v45Transfer(V45_SIC,'SIC',[o]);v45Free(S.c.SIC);v45War(o,'SIC',V45_SIC,'Revolução Siciliana');v45Set(c,'crisis');return true})]);
  add('absolutist','O Reino restaurado','A revolução foi derrotada e a autoridade da Coroa prevalece.',()=>f.crisis&&f.coup&&v45Own(o,V45_SIC),[O('ack','Vitória absolutista','Prestígio +10; relações ocidentais reduzidas.',()=>{c.prest+=10;v45Relation(o,'FRA',-15);v45Relation(o,'GBR',-15);v45Set(c,'endNap');return true})]);
@@ -5519,7 +5526,7 @@ function v45Events(c){const o=c.id,d=v45Data(c),f=d.flags,y=v45Year(),O=v45Opt;l
  add('southern','A Liderança Liberal do Sul','O parlamento permanece ativo e a colaboração italiana reivindica um lugar entre os líderes da unificação.',()=>f.crisis&&f.constitution&&f.expedition&&y>=1849&&!f.coup,[O('ack','Disputar a liderança do Risorgimento','Prestígio +15.',()=>{c.prest+=15;v45Set(c,'southern');return true})]);
  }
  if(o==='PAP'){
- add('tolentino','O Tratado de Tolentino','A França exige compensações financeiras, obras de arte e as províncias setentrionais.',()=>y>=1797&&y<1805,[O('sign','Assinar a paz humilhante','Romanha à administração cisalpina; £2.000 e estabilidade -15.',()=>{v45Cash(c,-2000);v45Stab(c,-15);v45Transfer(['PAP-romanha'],'KNI',[o]);return true}),O('crusade','Convocar a defesa dos Estados Pontifícios','Guerra com a França, três milícias e defesa +20%.',()=>{v45War(o,'FRA',[],'Defesa dos Estados Pontifícios');v45Militia(c,3,'Sanfedistas');v45Mod(c,'papal-defense','Defesa do território pontifício',{def:.2,garrison:.2});return true})]);
+ add('tolentino','O Tratado de Tolentino','A França exige compensações financeiras, obras de arte e as províncias setentrionais.',()=>y>=1797&&y<1805,[O('sign','Assinar a paz humilhante','Romanha à administração cisalpina; £2.000 e estabilidade -15.',()=>{if(!v45Transfer(['PAP-romanha'],'KNI',[o]))return false;v45Cash(c,-2000);v45Stab(c,-15);return true}),O('crusade','Convocar a defesa dos Estados Pontifícios','Guerra com a França, defesa +20%; mobiliza até três milícias se houver reservas e equipamentos.',()=>{v45War(o,'FRA',[],'Defesa dos Estados Pontifícios');for(let i=3;i>0;i--)if(v45Militia(c,i,'Sanfedistas'))break;v45Mod(c,'papal-defense','Defesa do território pontifício',{def:.2,garrison:.2});return true})]);
  add('rome','A Queda de Roma','A ocupação de Roma obriga a Cúria a procurar uma forma de manter a Igreja e a administração clandestina.',()=>y>=1798&&y<1815&&mHold(mS('PAP-lacio'))==='FRA',[O('exile','O Exílio do Papa','República Romana subordinada à França; resistência clandestina desbloqueada.',()=>{v45Set(c,'catacombs');v45Subject(c,'FRA');c.name=y<1809?'República Romana':'Administração francesa de Roma';v45Stab(c,-20);return true})]);
  add('vienna','O Congresso de Viena','Com o fim das guerras napoleônicas, a Cúria negocia a restauração dos seus territórios e a ordem italiana.',()=>y>=1815,[O('restore','Restaurar os Estados Pontifícios','Recupera regiões pontifícias sob administração francesa ou cisalpina.',()=>{v45PapalRestore(c);return true}),O('request','Solicitar territórios adicionais','Viena avalia a legitimidade e a influência papal antes de aceitar ou recusar.',()=>{v45PapalRestore(c);const yes=v45Value(c,'papal')>=70&&c.legit>=60;if(yes)v45Transfer(['MOD-modena'],o,['AUS','KNI']);v45Notice(c,'vienna-answer',yes?'Viena aceita a reivindicação':'Viena recusa a reivindicação',yes?'Foi reconhecida uma concessão territorial adicional.':'A conferência preservou as fronteiras acordadas.');return true})]);
  add('pio','Habemus Papam: Pio IX','O conclave elege Mastai-Ferretti, cuja orientação reformista abre um novo caminho para o governo pontifício.',()=>y>=1846,[O('ack','O novo pontificado','Pio IX assume; reformas do pontificado disponíveis.',()=>{c.ruler='Pio IX';v45Set(c,'pio');return true})]);
@@ -5547,11 +5554,11 @@ function v45Lost(c,foe){return Object.values(v30Root().wars).some(w=>w.t>=histor
 function v45Won(c,foe){return Object.values(v30Root().wars).some(w=>w.t>=historyDateIndex('1792-01-01')&&w.winner&&((w.a.includes(c.id)&&w.b.includes(foe)&&w.winner==='a')||(w.b.includes(c.id)&&w.a.includes(foe)&&w.winner==='b')))}
 function v45VenRebel(c,front){v45Free(c);v45Set(c,'rebel');v45Set(c,'front',front);v45Set(c,'north',true);c.name=front==='milan'?'República Lombarda':'República de São Marcos';v45Regime(c,'republican','congressional',c.name);v45War(c.id,'AUS',V45_NORTH,'Independência lombardo-vêneta');v45Data(c).meters.lagoon=100;return true}
 function v45PapalRestore(c){v45Free(c);v45Peace(c.id,'FRA','Restauração pontifícia');v45Transfer(['PAP-lacio','PAP-umbria','PAP-marcas','PAP-romanha'],c.id,['FRA','KNI','AUS']);v45Set(c,'restored');v45Set(c,'catacombs',false);c.name='Estados Pontifícios';v45Regime(c,'traditional','absolute','Estado pontifício');return true}
-function v45Federate(c){const d=v45Data(c),owners=[...new Set(V45_CORE.map(p=>mCtl(mS(p))))].filter(o=>o&&o!==c.id);d.flags.members??=[];for(const o of owners){if(!hasState(o,S)||!V30_REGIONS.italian.includes(o)||mAtWar(c.id,o))continue;if((mAlly(c.id,o)||v45Relation(c.id,o)>=35)&&c.legit>=45){v45Subject(S.c[o],c.id);if(!d.flags.members.includes(o))d.flags.members.push(o)}}return true}
+function v45Federate(c){const d=v45Data(c),owners=[...new Set(V45_CORE.map(p=>mCtl(mS(p))))].filter(o=>o&&o!==c.id);d.flags.members??=[];for(const o of owners){if(!hasState(o,S)||!V30_REGIONS.italian.includes(o)||mAtWar(c.id,o)||(c.id!==S.pid&&o===S.pid))continue;if((mAlly(c.id,o)||v45Relation(c.id,o)>=35)&&c.legit>=45){v45Subject(S.c[o],c.id);if(!d.flags.members.includes(o))d.flags.members.push(o)}}return true}
 function v45QueueNamed(c,id){let e=v45Events(c)[id];if(e)return v45Event(c,id,e.title,e.body,e.options);return false}
 function v45Groups(c){
  const d=v45Data(c),f=d.flags,m=d.meters,y=v45Year(),groups=[],o=c.id,A=v30State(S,o).active;
- const D=(id,title,pp,days,cd,once,fx,fn,need=()=>'',cash=0)=>v30Choice('it45-'+o+'-'+id,title,fx,fx,cc=>{fn(cc);return true},{pp,days,cd,once,need,cost:cash/Math.max(.000001,gdp(c)*1e6),dual45:cash});
+ const D=(id,title,pp,days,cd,once,fx,fn,need=()=>'',cash=0)=>v30Choice('it45-'+o+'-'+id,title,fx,fx,cc=>fn(cc)!==false,{pp,days,cd,once,need,cost:cash/Math.max(.000001,gdp(c)*1e6),dual45:cash});
  const G=(id,name,desc,meters,choices,show=false,art=null)=>{let list=choices.filter(x=>show||A[x.id]);if(list.length||show)groups.push(v30Category('it45-'+o+'-'+id,name,desc,'book',list,{special:true,meter45:meters,art45:art}))};
  const M=(k,n)=>v45M(c,k,n),F=(k,v=true)=>v45Set(c,k,v),Sx=n=>v45Stab(c,n),C=n=>v45Cash(c,n),P=n=>v45MP(c,n),Mod=(id,label,fx,days)=>v45Mod(c,id,label,fx,days),E=(id,title,body)=>v45Notice(c,id,title,body),Q=id=>v45QueueNamed(c,id),B=(k,n)=>v30Bump(c,k,n),R=(a,n)=>v45Relation(o,a,n),nav=n=>v45Ships(c,n),mil=(n,nm)=>v45Militia(c,n,nm),arms=()=>{v45Stock(c,'infantry',1000);v45Stock(c,'cavalry',500);v45Stock(c,'artillery',250)},war=(t,p=[],label='')=>v45War(o,t,p,label),have=(k)=>()=>f[k]?'':'Conclua a etapa anterior.';
  if(o==='VEN'){
@@ -5567,7 +5574,7 @@ function v45Groups(c){
  D('censor','A Censura do Conde Metternich',30,45,90,false,'Descontentamento −15; pesquisa −10% por 90 dias.',()=>{M('discontent',-15);Mod('censor','Censura de Metternich',{research:-.1},90)}),
  D('tax','Aumentar os Impostos Imperiais',40,60,120,false,'Tesouro +£2.000; descontentamento +15.',()=>{C(2000);M('discontent',15)})],f.lombardo&&!f.rebel&&y<1848);
  G('milan','Milão e a Lombardia','A frente lombarda busca a independência.',[],[
- D('five','Os Cinco Dias de Milão',30,5,0,true,'Guarnição +20% de defesa; três milícias urbanas.',()=>{Mod('milan','Cinco Dias de Milão',{garrison:.20});mil(3,'Milícia urbana lombarda')}),
+ D('five','Os Cinco Dias de Milão',30,5,0,true,'Guarnição +20% de defesa; três milícias urbanas (6.000 MP e equipamentos).',()=>{if(!mil(3,'Milícia urbana lombarda'))return false;Mod('milan','Cinco Dias de Milão',{garrison:.20})},()=>v46MilitiaQuote(c,3).why),
  D('plebiscite','O Plebiscito de Fusão',40,15,0,true,'Escolha entre a união com a Sardenha e uma república independente.',()=>Q('plebiscite'))],f.rebel&&f.front!=='venice');
  G('lagoon','O Cerco de Veneza','Sob bloqueio, os suprimentos caem 0,4 por dia. Ao chegar a zero, a cidade capitula.',[['lagoon','Suprimentos da Laguna']],[
  D('manin','Libertar Daniele Manin e Proclamar a República',25,10,0,true,'República de São Marcos; ataque +30% contra a Áustria.',()=>{c.name='República de São Marcos';Mod('manin','Resistir a Qualquer Custo!',{atk:.30});F('manin')}),
@@ -5576,7 +5583,7 @@ function v45Groups(c){
  D('pepe','Solicitar Apoio dos Voluntários de Pepe',30,0,0,true,'Defesa da guarnição +10%.',()=>Mod('pepe','Voluntários de Pepe',{garrison:.10}))],f.rebel&&f.front!=='milan');
  }
  if(o==='NAP'){
- G('barons','O Fardo dos Barões','Poder feudal acima de 250 reduz impostos em 30% e reposição de manpower em 25%.',[['feudal','Poder Feudal',500],['central','Centralização Régia',500]],[
+ G('barons','O Fardo dos Barões','Acima de 250, o poder feudal reduz gradualmente a arrecadação (até −30%) e a reposição de manpower (até −25%). Reformas aliviam o fardo.',[['feudal','Poder Feudal',500],['central','Centralização Régia',500]],[
  D('tanucci','Reformas do Ministro Bernardo Tanucci',50,90,0,true,'Feudal −75; centralização +75; tesouro +£1.500; estabilidade −10.',()=>{M('feudal',-75);M('central',75);C(1500);Sx(-10)}),
  D('leucio','Criar a Colônia de San Leucio',60,120,0,true,'Tesouro −£1.000; +2 espaços, +2 setores civis; pesquisa +5%.',()=>{v45Infra(c,['NAP-principadocitraeultra'],1,2);Mod('leucio','Colônia de San Leucio',{research:.05});E('silk','A seda de San Leucio','Uma comunidade manufatureira régia inaugura novas oficinas e escolas.')},()=>'',1000),
  D('marina','Expandir a Real Marina Napolitana',50,90,120,false,'+3 navios; ataque naval +10%.',()=>{nav(3);Mod('marina','Real Marina Napolitana',{naval:.10})}),
@@ -5586,7 +5593,7 @@ function v45Groups(c){
  D('carbon','Reprimir as Lojas da Carbonária',40,45,90,false,'Carbonária −15; estabilidade −5.',()=>{M('carbon',-15);Sx(-5)}),
  D('central','Centralizar a Administração em Nápoles',50,60,0,true,'PP e impostos +10%; separatismo +20.',()=>{Mod('central','Administração centralizada',{pp:.1,tax:.1});M('separatism',20)}),
  D('portici','Inaugurar a Primeira Ferrovia da Itália',60,90,0,true,'+2 espaços em Citra e Ultra; legitimidade e estabilidade +10.',()=>{v45Infra(c,['NAP-principadocitraeultra'],1);B('legit',10);Sx(10);E('railway','A primeira ferrovia italiana','A linha Nápoles–Portici inaugura uma nova era de transportes.')}),
- D('swiss','Contratar Regimentos Suíços',50,60,180,false,'Duas divisões suíças de elite, leais à Coroa.',()=>{mil(2,'Regimento suíço');F('swiss')})],y>=1816&&y<1848||f.crisis);
+ D('swiss','Contratar Regimentos Suíços',50,60,180,false,'Duas divisões suíças de elite; exige 4.000 MP, 312 equipamentos de infantaria, 48 de cavalaria, 40 de artilharia e £12.000.',()=>{if(!mil(2,'Regimento suíço'))return false;F('swiss')},()=>v46MilitiaQuote(c,2).why,12000)],y>=1816&&y<1848||f.crisis);
  G('1848','A Crise de 1848','A Coroa deve conciliar a pressão liberal e a soberania siciliana.',[['carbon','Carbonária'],['separatism','Separatismo Siciliano']],[
  D('constitution','Outorgar a Constituição em Nápoles',40,15,0,true,'Monarquia constitucional; reduz agitação liberal.',()=>{v45Regime(c,'liberal','parliamentary','Monarquia constitucional');F('constitution');M('carbon',-35)}),
  D('expedition','Enviar Corpo Expedicionário ao Norte',50,30,0,true,'Manpower −15.000; Veneza +15.000; estabilidade +15.',()=>{P(-15000);v45MP(S.c.VEN,15000);Sx(15);F('expedition');v45Ally(o,'VEN');E('expedition-news','O sul marcha pela Itália','Voluntários napolitanos juntam-se à causa italiana no norte.')},()=>v31Resources(c).mp<15?'Requer 15.000 de manpower.':''),
@@ -5605,7 +5612,7 @@ function v45Groups(c){
  D('peasants','Incitar Camponeses',30,0,90,false,'Guarnições italianas recebem +5% de defesa.',()=>{for(const z of V45_ITALIANS)v45Mod(S.c[z],'resistance','Resistência clandestina',{garrison:.05},90);M('faith',5)}),
  D('cardinals','Manter a Rede dos Cardeais',40,0,75,false,'Fé clandestina +15.',()=>M('faith',15))],f.catacombs);
  G('college','O Sacro Colégio','Zelanti conservadores e Politicanti reformistas disputam o governo pontifício.',[['zelanti','Os Zelanti',100,'college']],[
- D('restore','Restaurar a Inquisição e o Gueto de Roma',30,30,0,true,'Zelanti +20; estabilidade +10; administração na Romanha −25.',()=>{M('zelanti',20);Sx(10);F('romagnaUnrest',S.t+365)}),
+ D('restore','Restaurar a Inquisição e o Gueto de Roma',30,30,0,true,'Zelanti +20; estabilidade +10; administração na Romanha −25.',()=>{M('zelanti',20);Sx(10);F('romagnaUnrest',S.t+365);v46RomagnaPenalty(c)}),
  D('abolish','Abolir Privilégios Feudais Remanescentes',50,90,0,true,'Politicanti +20; produção industrial e impostos +10%.',()=>{M('zelanti',-20);Mod('abolish','Reforma dos privilégios',{industry:.1,tax:.1})}),
  D('centurions','Recrutar os Centuriões',40,60,120,false,'Zelanti +15; guarnição +5%.',()=>{M('zelanti',15);Mod('centurions','Centuriões',{garrisonCap:.05})}),
  D('modern','Modernizar Roma',40,60,120,false,'Politicanti +15; crescimento do PIB +0,2% ao mês.',()=>{M('zelanti',-15);Mod('rome','Modernização de Roma',{growth:.002})})],y>=1815&&!f.catacombs);
@@ -5644,7 +5651,7 @@ function v45Groups(c){
  D('code','Reforma do Código Civil Albertino',75,90,0,true,'Liberais +20; ganho diário de PP +0,25.',()=>{M('court',20);Mod('code','Código Civil Albertino',{ppFlat:.25})})],y>=1815&&y<1848&&(!f.genoaAt||S.t-f.genoaAt>=1825)&&(!f.yoke||f.free));
  G('yoke','O Jugo de Viena','O domínio austríaco reduz PP em 50% e limita o exército a 12 divisões. Organize a independência.',f.secret?[['liberal','Agitação liberal'],['royalist','Agitação monarquista']]:[],[
  D('secret','A Sociedade Secreta',50,30,0,true,'Inicia as duas agitações em 10%; revela a rede de cidades.',()=>{F('secret');M('liberal',10);M('royalist',10)}),
- ...(f.secret?[D('conspire','Conspirar nas sombras',40,60,60,false,'Agitação liberal +15.',()=>M('liberal',15)),D('veterans','Chamar ex-militares',40,60,60,false,'Agitação monarquista +15.',()=>M('royalist',15)),D('bribe','Subornar guarnição austríaca',60,0,0,true,'Duas divisões adicionais no levante.',()=>F('bribe')),D('uprising','Levante de Piemonte',100,0,0,true,'Inicia guerra de independência; mobiliza apoio acumulado.',()=>{F('uprising');v45Free(c);war('AUS',[],'Independência piemontesa');mil(f.bribe?4:2,'Milícia piemontesa');v45Stock(c,'infantry',f.hiddenArms||0)},()=>Math.max(m.liberal,m.royalist)<70?'Uma agitação deve chegar a 70.':'')]:[])],f.yoke&&!f.free);
+ ...(f.secret?[D('conspire','Conspirar nas sombras',40,60,60,false,'Agitação liberal +15.',()=>M('liberal',15)),D('veterans','Chamar ex-militares',40,60,60,false,'Agitação monarquista +15.',()=>M('royalist',15)),D('bribe','Subornar guarnição austríaca',60,0,0,true,'Duas divisões adicionais no levante.',()=>F('bribe')),D('uprising','Levante de Piemonte',100,0,0,true,'Inicia guerra de independência; mobiliza apoio acumulado.',()=>{if(!mil(f.bribe?4:2,'Milícia piemontesa'))return false;F('uprising');v45Free(c);war('AUS',[],'Independência piemontesa');v45Stock(c,'infantry',f.hiddenArms||0)},()=>Math.max(m.liberal,m.royalist)<70?'Uma agitação deve chegar a 70.':v46MilitiaQuote(c,f.bribe?4:2).why)]:[])],f.yoke&&!f.free);
  const city=f.city||'turin';
  for(const [id,name] of V45_CITY)G('city-'+id,name,'Apoio local: '+Math.round(d.cities[id]||0)+'%.',[],[
  D(id+'-cell','Erguer uma célula',20,10,60,false,'Apoio local +10; agitações +5.',()=>{d.cities[id]=cl((d.cities[id]||0)+10,0,100);M('liberal',5);M('royalist',5)}),
@@ -5654,7 +5661,7 @@ function v45Groups(c){
  D('statuto','Outorgar o Estatuto Albertino',50,15,0,true,'Monarquia constitucional; moral nacional +25.',()=>{v45Regime(c,'liberal','parliamentary','Monarquia constitucional');F('statuto');v45Morale(c,25)}),
  D('ticino','Cruzar o Rio Ticino',25,10,0,true,'Inicia guerra pela Lombardia e aliança com Veneza.',()=>{F('ticino',S.t);war('AUS',V45_NORTH,'Primeira Guerra de Independência Italiana');v45Ally(o,'VEN')}),
  D('fervor','Fervor do Risorgimento',50,0,0,true,'Ataque +15% por 120 dias.',()=>Mod('fervor','Fervor do Risorgimento',{atk:.15},120),have('ticino')),
- D('volunteers','Solicitar Voluntários Italianos',40,30,60,false,'Duas milícias; moral nacional +10.',()=>{mil(2,'Voluntários Toscanos e Romanos');v45Morale(c,10)}),
+ D('volunteers','Solicitar Voluntários Italianos',40,30,60,false,'Duas milícias; moral nacional +10. Exige 4.000 MP e equipamentos.',()=>{if(!mil(2,'Voluntários Toscanos e Romanos'))return false;v45Morale(c,10)},()=>v46MilitiaQuote(c,2).why),
  D('fleet','Integrar a Frota Veneziana',30,30,0,true,'+5 navios de guerra.',()=>nav(5),()=>mAlly(o,'VEN')?'':'Requer aliança com Veneza.')],f.risorgimento&&!f.novara);
  }
  const pending=Object.values(v45Root().events).filter(e=>e.o===o&&!e.resolved);
@@ -5664,7 +5671,7 @@ function v45Groups(c){
 const v45OldNational=v30National;v30National=function(c){return V45_ITALIANS.includes(c.id)?null:v45OldNational(c)};
 const v45OldCategories=v30Categories;v30Categories=function(c){let base=v45OldCategories(c);return V45_ITALIANS.includes(c.id)?[...v45Groups(c),...base.filter(g=>!g.id.startsWith('agenda-')&&!g.choices.some(x=>/form-.*ital/i.test(x.id)))]:base};
 const v45OldCost=v31DecisionCost;v31DecisionCost=function(x){return x.id.startsWith('it45-')?(x.pp||0):v45OldCost(x)};
-const v45OldEventAct=v45EventAct;v45EventAct=function(key,id){const ok=v45OldEventAct(key,id);if(ok){let e=v45Root().events[key];if(!['french','novara','north','milan','vienna'].includes(e.id))v45Set(S.c[e.o],e.id,true)}return ok};
+const v45OldEventAct=v45EventAct;v45EventAct=function(key,id,ai=false){const ok=v45OldEventAct(key,id,ai);if(ok){let e=v45Root().events[key];if(!['french','novara','north','milan','vienna'].includes(e.id))v45Set(S.c[e.o],e.id,true)}return ok};
 const v45OldStock=v45Stock;v45Stock=function(c,k,n){return v45OldStock(c,({infantry:'kitI',cavalry:'kitC',artillery:'kitA',grain:'gr'})[k]||k,n)};
 const v45OldStatus=v30Status;v30Status=function(c,x){let s=v45OldStatus(c,x);if(x.id.startsWith('it45-')){const cost=(x.dual45||0)/1e6;let why=s.why;if(why==='Tesouro insuficiente'&&c.treasury>=cost)why='';if(!why&&c.treasury<cost)why='Tesouro insuficiente';if(!why&&!v31PPAllowed(c,x.pp||0,true))why='Poder político insuficiente';return {...s,cost,why,ok:!why}}return s};
 const v45OldPP=v31PPGain;v31PPGain=function(c){return Math.max(.02,v45OldPP(c)*(1+v45Mods(c,'pp'))+v45Mods(c,'ppFlat'))};
@@ -5673,13 +5680,13 @@ const v45OldFunding=v41Funding;v41Funding=function(c){const f=v45OldFunding(c);r
 const v45OldNaval=v34Mods;v34Mods=function(f){const x=v45OldNaval(f);x.atk*=1+v45Mods(S.c[f.o],'naval');return x};
 const v45OldSide=clSide;clSide=function(l,T,df,W){const x=v45OldSide(l,T,df,W);if(l.length){let a=l[0],c=S.c[a.o],mor=(S.italy45?.morale?.[a.o]??75);x.at*=cl(.70+mor/250,.55,1.12)*(1+v45Mods(c,'atk'));x.df*=cl(.70+mor/250,.55,1.12)*(1+v45Mods(c,'def')+(df?(seArea(a.p).fort||0)*.06:0));x.mor*=1+v45Mods(c,'org')}return x};
 const v45OldMarket=v41MarketPrepare;v41MarketPrepare=function(c,cap){const r=v45OldMarket(c,cap),n=v45Mods(c,'trade');if(n)for(const x of Object.values(c.m||{}))if(x.on&&Number.isFinite(x.imp))x.imp*=1+n;return r};
-function v45Daily(dt=1){
- if(mode!=='game'||!S?.mil)return;const c=S.c[S.pid],root=v45Root();if(!V45_ITALIANS.includes(c.id)){v45GarrisonDaily(dt);return}
+function v46NationDaily(c,dt=1){
+ const root=v45Root();
  const d=v45Data(c),f=d.flags,m=d.meters,y=v45Year(),old=d.last;d.last=S.t;
  for(const [k,q] of Object.entries(d.mods))if(q.end&&q.end<=S.t){if(q.fx.stabDelta)v45Stab(c,-q.fx.stabDelta);delete d.mods[k]}
  if(c.id==='VEN'){if(f.lombardo&&!f.rebel)v45M(c,'discontent',.15*dt);if(f.rebel&&mAtWar(c.id,'AUS'))v45M(c,'lagoon',-.4*dt);if(f.resist&&y>=1799&&!f.survived&&!v45Lost(c,'FRA')){v45Set(c,'survived');v45Notice(c,'second-coalition','A Sereníssima sobrevive','Veneza resistiu até a Segunda Coalizão; a independência permanece intacta.');v45Peace(c.id,'FRA','Sobrevivência veneziana')}}
  if(c.id==='NAP'&&f.two){v45M(c,'separatism',.15*dt);v45M(c,'carbon',.025*dt);if(f.messina&&v45Own(c.id,V45_SIC)&&!f.bomba){v45Set(c,'bomba');v45Relation(c.id,'GBR',-30);v45Relation(c.id,'FRA',-30);v45Notice(c,'bomba','O Rei Bomba','A retomada da Sicília provocou críticas internacionais. Opinião britânica e francesa −30.')}}
- if(c.id==='PAP'){if(y<1815&&Math.floor(S.t/100)>Math.floor(old/100))v45M(c,'secular',10);if(m.secular>=80&&S.t-(f.lastSecular||-1000)>=120){v45Set(c,'lastSecular',S.t);v45M(c,'secular',-10);v45Stab(c,-5);let p=mS('PAP-romanha');if(p&&mCtl(p)===c.id)v44Admin(p).stab=Math.max(0,v44Admin(p).stab-25);v45Notice(c,'secular-'+Math.floor(S.t/120),'A agitação da Romanha','A autoridade secular provoca protestos e instabilidade local.')}if(f.catacombs)v45M(c,'faith',.2*dt)}
+ if(c.id==='PAP'){if(y<1815&&Math.floor(S.t/100)>Math.floor(old/100))v45M(c,'secular',10);if(m.secular>=80&&S.t-(f.lastSecular||-1000)>=120){v45Set(c,'lastSecular',S.t);v45M(c,'secular',-10);v45Stab(c,-5);let p=mS('PAP-romanha');if(p&&mCtl(p)===c.id){v44Admin(p).stab=Math.max(0,v44Admin(p).stab-25);v44AdminInvalidate()}v45Notice(c,'secular-'+Math.floor(S.t/120),'A agitação da Romanha','A autoridade secular provoca protestos e instabilidade local.')}if(f.catacombs)v45M(c,'faith',.2*dt)}
  if(c.id==='SAR'){
   if(f.whispers&&!f.republic&&Math.floor(S.t/100)>Math.floor(old/100))v45M(c,'revolution',-5);
   if(f.genoaAt&&S.t-f.genoaAt<1825)v45M(c,'genoa',(.2+(f.genoaRepress?.1:0)-(S.t<(f.calmUntil||0)?.5:0))*dt);
@@ -5689,17 +5696,17 @@ function v45Daily(dt=1){
  }
  for(const [id,e] of Object.entries(v45Events(c)))if(!root.events[c.id+':'+id]&&(!V45_DATES[c.id]?.[id]||S.t>=historyDateIndex(V45_DATES[c.id][id]))&&e.gate())v45Event(c,id,e.title,e.body,e.options);
  if(c.id!=='VEN')v45DeclareSuper(c);
- v45GarrisonDaily(dt);
 }
-function v45GarrisonDaily(dt){const root=v45Root();for(const id of IDS){const c=S.c[id];if(!c||c.inactive)continue;const wars=Object.values(S.mil.w||{}).filter(w=>(w.a?.includes(id)||w.b?.includes(id)));let n=root.morale[id]??75,cap=cl(100+100*v45Mods(c,'moraleCap'),100,125);root.morale[id]=cl(n+(wars.length?-.018:.055)*dt,0,cap)}for(const [p,g] of Object.entries(root.garrisons)){if(S.mil.sg[p])continue;const q=mS(p);if(q&&mHold(q)===mCtl(q)){let G=v45Garrison(p);G.hp=Math.min(G.max,G.hp+.012*G.max*dt)}}}
+function v45Daily(dt=1){if(mode!=='game'||!S?.mil)return;v46PrepareItaly();for(const id of V45_ITALIANS){const c=S.c[id];if(!c||!hasState(id,S))continue;v46NationDaily(c,dt);if(id!==S.pid)v46AIDaily(c)}v45GarrisonDaily(dt)}
+function v45GarrisonDaily(dt){const root=v45Root();for(const id of IDS){const c=S.c[id];if(!c||c.inactive)continue;const wars=Object.values(S.mil.w||{}).filter(w=>(w.a?.includes(id)||w.b?.includes(id)));let n=root.morale[id]??75,cap=cl(100+100*v45Mods(c,'moraleCap'),100,125);root.morale[id]=cl(n+(wars.length?-.018:.055)*dt,0,cap)}for(const p of Object.keys(root.garrisons)){if(S.mil.sg[p])continue;const q=mS(p);if(q&&mHold(q)&&!clEnemies(mHold(q),p).length)v47GarrisonRest(p,v45Garrison(p),dt)}}
 const v45OldDay=day;day=function(){const before=S?.t,r=v45OldDay();if(S?.t>before)v45Daily(S.t-before);return r};
-function v45Garrison(p){let s=mS(p);if(!s)return {hp:0,max:0};const root=v45Root(),o=mCtl(s),a=seArea(p),max=Math.max(.25,Math.min(3.5,Math.sqrt(Math.max(1,s.a))/120)+(a.barracks||0)*.75)*(1+v45Mods(S.c[o],'garrisonCap')),g=root.garrisons[p];if(!g||g.o!==o)return root.garrisons[p]={o,max,hp:max};g.max=max;g.hp=cl(g.hp,0,max);return g}
-function v45SiegeStep(p,side,sg,speed){let g=v45Garrison(p);if(g.hp<=.01)return speed;const s=mS(p),c=S.c[mCtl(s)],fort=seArea(p).fort||0,attack=Math.max(.05,clSum(side)*.055),def=(1+fort*.30)*(1+v45Mods(c,'garrison'));g.hp=Math.max(0,g.hp-attack/def);for(const a of side){a.n=Math.max(.001,a.n-Math.min(a.n*.018,g.hp*.015*def/Math.max(1,side.length)));a.mor=Math.max(0,a.mor-.35*def)}return g.hp<=.01?speed:speed*.12}
-const v45Occupied=seOccupiedSlots;seOccupiedSlots=function(p){let a=seArea(p);return v45Occupied(p)+(a.fort||0)+(a.barracks||0)};
+function v45Garrison(p){const s=mS(p);if(!s)return {hp:0,max:0,eq:0};const root=v45Root(),o=mHold(s)||mCtl(s),a=seArea(p),max=Math.max(.1,Math.max(.25,Math.min(3.5,Math.sqrt(Math.max(1,s.a))/120)+(a.barracks||0)*.75)*(1+v45Mods(S.c[o],'garrisonCap'))),old=root.garrisons[p];let g=old;if(!g||g.o!==o){const occupation=o!==mCtl(s);g=root.garrisons[p]={o,max,hp:max*(old&&old.o!==o ? .30 : occupation ? .40 : 1),eq:old&&old.o!==o?55:occupation?65:100}}if(!Number.isFinite(g.eq))g.eq=100;if(g.max>0&&max>g.max)g.eq*=g.max/max;g.eq=cl(g.eq,0,100);g.max=max;g.hp=cl(Number(g.hp)||0,0,max);v47GarrisonTroops(g,p);return g}
+function v45SiegeStep(p,side,sg,speed){return v47SiegeRound(p,side,sg,speed)}
+// v44: fortifications and barracks never occupy economic slots.
 SE_TYPES.fort={name:'Forte',icon:'shield',cost:.022,work:105};SE_TYPES.barracks={name:'Quartel',icon:'group',cost:.014,work:75};
 const v45BuildName=v43BuildName;v43BuildName=function(k){return k==='fort'?'Forte':k==='barracks'?'Quartel':v45BuildName(k)};
-const v45OldQuote=seBuildQuote;seBuildQuote=function(o,p,k){if(!['fort','barracks'].includes(k))return v45OldQuote(o,p,k);const c=S.c[o],t=SE_TYPES[k],price=t.cost*mPriceIndex(o),work=t.work,slots=seSlots(p),used=seOccupiedSlots(p),n=seArea(p)[k]||0,why=!seControl(o,p)||clEnemies(o,p).length?'Escolha um estado próprio e seguro.':n>=5?'Nível máximo (5).':used>=slots?'Sem espaços de construção.':c.treasury<price?'Tesouro insuficiente.':seState().queue.filter(q=>q.o===o).length>=30?'Fila cheia.':seState().queue.some(q=>q.p===p&&q.kind===k)?'Obra deste tipo já na fila.':'';return {ok:!why,why,price,work,slots,used}};
-const v45OldAdmin=v44AdminCard;v44AdminCard=function(p){const h=v45OldAdmin(p);if(!h)return h;const g=v45Garrison(p.id),a=seArea(p.id);return h+'<section class="v44-admin-prov"><b>Guarnição territorial</b><div class="v44-meter"><i style="width:'+g.hp/Math.max(.01,g.max)*100+'%"></i></div><small>'+Math.round(g.hp*1000).toLocaleString('pt-BR')+' / '+Math.round(g.max*1000).toLocaleString('pt-BR')+' integrantes · Forte '+(a.fort||0)+'/5 · Quartel '+(a.barracks||0)+'/5</small></section>'};
+const v45OldQuote=seBuildQuote;seBuildQuote=function(o,p,k){if(!v46IsMilitary(k))return v45OldQuote(o,p,k);const c=S.c[o],t=SE_TYPES[k],price=t.cost*mPriceIndex(o),work=t.work,slots=V46_MIL_SLOTS,used=v46MilitaryUsed(p),why=!c||!mS(p)||!seControl(o,p)||clEnemies(o,p).length?'Escolha um estado próprio e seguro.':k==='fort'&&((seArea(p).fort||0)+v46MilQueued(p,'fort'))?'Apenas um forte por estado (inclusive em construção).':used>=slots?'Os 10 espaços militares estão ocupados.':c.treasury+1e-10<price?'Tesouro insuficiente.':seState().queue.filter(q=>q.o===o).length>=30?'Fila cheia.':'';return {ok:!why,why,price,work,slots,used}};
+v44AdminCard=function(p){const h=v46ProvinceStatus(p);return h?'<div class="v46-status-panels">'+h+'</div>':''};
 const v45Recruit=vdRecruit;vdRecruit=function(o,id,n,p){if(S.italy45?.nations?.[o]?.flags?.yoke&&!S.italy45.nations[o].flags.free&&clArmyList().filter(a=>a.o===o).length+S.mil.training.filter(q=>q.o===o).length+Number(n)>12)return {ok:false,why:'O Jugo de Viena limita o exército a 12 divisões.'};return v45Recruit(o,id,n,p)};
 const v45Meter=v30MeterHTML;v30MeterHTML=function(c,g){if(!g.meter45)return v45Meter(c,g);let d=v45Data(c),h=g.meter45.map(([k,n,max=100,style])=>{let v=k==='nationalMorale'?(v45Root().morale[c.id]??75):d.meters[k]||0,p=cl(v/max*100,0,100);if(style==='college')return '<div class="v45-college"><div class="v45-college-wheel">'+Array.from({length:60},(_,i)=>{const r=i<36?47:32,t=i*2*Math.PI/(i<36?36:24);return '<i style="left:'+(50+r*Math.cos(t))+'%;top:'+(50+r*Math.sin(t))+'%;background:'+(i<Math.round(v*.6)?'#b65750':'#6d9fbe')+'"></i>'}).join('')+'</div><div><b style="color:#a0433b">Zelanti '+Math.round(v)+'%</b><br><b style="color:#407297">Politicanti '+Math.round(100-v)+'%</b></div></div>';if(style==='pie'||style==='gauge')return '<div class="v45-ring"><div style="background:conic-gradient(#739bbc '+p+'%,#152a33 0)"><strong>'+Math.round(v)+'%</strong></div><b>'+esc(n)+'</b>'+(style==='gauge'?'<small>Monarquia ↔ Revolução</small>':'')+'</div>';if(style==='balance')return '<div class="v45-meter"><header>Reacionários <b>'+Math.round(v)+'%</b> Liberais</header><div class="v45-balance"><i style="left:'+((v+100)/2)+'%"></i></div></div>';return '<div class="v45-meter"><header><span>'+esc(n)+'</span><b>'+f1(v)+' / '+max+'</b></header><div class="v45-bar"><i style="width:'+p+'%;background:'+(style==='red'||['secular','genoa','discontent','carbon','separatism','olig','feudal'].includes(k)?'#b15b50':'#658f77')+'"></i></div></div>'}).join('');if(g.id==='it45-SAR-yoke'&&d.flags.secret)h+='<div class="v45-cities"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M13 8 27 10 43 22 54 41 44 51 28 50 20 39 15 25Z M48 65 57 68 60 87 52 92 45 82Z" fill="#d8ceb1" stroke="#8d876f" stroke-width="1"/></svg>'+V45_CITY.map(([k,n,p,x,y])=>'<button style="left:'+x+'%;top:'+y+'%;background:'+((d.cities[k]||0)>=60?'#629576':(d.cities[k]||0)>=30?'#929691':'#ac5e53')+'" data-v45-city="'+k+'" title="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div>';if(g.art45&&V45_ART[g.art45])h='<img class="v45-category-art" src="'+V45_ART[g.art45]+'" alt="Gênova">'+h;return '<div class="v45-meters">'+h+'</div>'};
 let v45EventKey=null,v45EventAudio=null,v45Resume=false,v45WasPaused=true;
@@ -5727,7 +5734,7 @@ const v45OldGroup=v17Group;v17Group=function(route){if(route==='sec'&&seUI.tab==
 const v45OldNav=v17Navigate;v17Navigate=function(group){if(group==='build45'){if(v17Group(openP)==='build45')openP=null;else{seUI.tab='build';openP='sec'}panel();return true}if(group==='eco'&&seUI.tab==='build'){seUI.tab='lines';v33BuildKind=null;}if(group==='war'&&S?.mil&&!clSelection().length)S.mil.tab='co';return v45OldNav(group)};
 const v45OldOpenRoute=v17OpenRoute;v17OpenRoute=function(route){if(route==='sec'){seUI.tab='lines';v33BuildKind=null}return v45OldOpenRoute(route)};
 const v45TabBar=seTabBar;seTabBar=function(){return seUI.tab==='build'?'<div class="v45-build-title">Construções · selecione uma obra e clique no mapa</div>':v45TabBar().replace(/<button[^>]*data-se="tab"[^>]*data-id="build"[^>]*>.*?<\/button>/,'')};
-const v45ArmyTabs=v14Tabs;v14Tabs=function(active){let n=typeof clMyBattles==='function'?clMyBattles().length:0,opts=[['co','Oficiais','star'],['tm','Recrutamento','group'],['na','Marinha','banner']];if(clSelection().length||active==='ar')opts.splice(0,0,['ar','Divisões','shield']);if(active==='ba'||clSelection().some(a=>a.bt===S.t))opts.push(['ba','Batalha'+(n?' ('+n+')':''),'attack']);return '<div class="cl-tabs">'+opts.map(([id,label,ic])=>mBtn('tab',id,seIcon(ic)+label,active===id?'style="background:#45614c;border-color:#244a2c"':'')).join('')+'</div><div class="v45-moral">Moral nacional <b>'+f1(v45Root().morale[S.pid]??75)+'%</b></div>'};
+const v45ArmyTabs=v14Tabs;v14Tabs=function(active){let n=typeof clMyBattles==='function'?clMyBattles().length:0,opts=[['co','Oficiais','star'],['tm','Recrutamento','group'],['na','Marinha','banner']];if(clSelection().length||active==='ar')opts.splice(0,0,['ar','Divisões','shield']);opts.push(['ba','Combates'+(n+Object.values(S.mil.sg).filter(b=>v47Related(b.A||[b.by],b.D)).length?' ('+(n+Object.values(S.mil.sg).filter(b=>v47Related(b.A||[b.by],b.D)).length)+')':''),'attack']);return '<div class="cl-tabs">'+opts.map(([id,label,ic])=>mBtn('tab',id,seIcon(ic)+label,active===id?'style="background:#45614c;border-color:#244a2c"':'')).join('')+'</div><div class="v45-moral">Moral nacional <b>'+f1(v45Root().morale[S.pid]??75)+'%</b></div>'};
 const v45ArmyPanel=milPanel;milPanel=function(){if(S?.mil&&openP==='war'&&(S.mil.tab==='ov'||S.mil.tab==='ar'&&!clSelection().length))S.mil.tab='co';return v45ArmyPanel()};
 const v45ArmyCard=clArmyCard;clArmyCard=function(a){let h=v45ArmyCard(a),pct=cl(a.n/Math.max(.001,clWanted(a))*100,0,100);return h.replace(/<div class="cl-bars">/,'<div class="cl-bars">'+clBar('Vida',pct,'#6b9f79'))};
 let v45Drag=null;
@@ -5758,3 +5765,263 @@ const v45PayOld=natPaymentModal;natPaymentModal=function(){v45PayOld();const x=d
 const v45RowOld=v30Row;v30Row=function(c,x){let h=v45RowOld(c,x);if(x.dual45&&x.pp&&!v30Status(c,x).a)h=h.replace(x.pp+' PP</span>',x.pp+' PP · £'+x.dual45.toLocaleString('pt-BR')+'</span>');return h};
 
 const v45MarkupOld=v41DecisionMarkup;v41DecisionMarkup=function(c,x,all){let h=v45MarkupOld(c,x,all);if(x.dual45&&x.pp)h=h.replace('<h4>Ao confirmar</h4>','<h4>Ao confirmar</h4><div class="v41-effect negative">− £'+x.dual45.toLocaleString('pt-BR')+' do tesouro nacional</div>');return h};
+
+/* v44 — military buildings reserve their own ten spaces. */
+const V46_MIL_SLOTS=10;
+const v46IsMilitary=k=>k==='fort'||k==='barracks';
+function v46MilitaryMode(){return v46IsMilitary(v33BuildKind)}
+function v46MilQueued(p,k){return seState().queue.filter(q=>q.p===p&&v46IsMilitary(q.kind)&&(!k||q.kind===k)).length}
+function v46MilitaryBuilt(p){const a=seArea(p);return (a.fort||0)+(a.barracks||0)}
+function v46MilitaryUsed(p){return v46MilitaryBuilt(p)+v46MilQueued(p)}
+function v46MilitaryMapAvailable(o,p,k){return seControl(o,p)&&!clEnemies(o,p).length&&v46MilitaryUsed(p)<V46_MIL_SLOTS&&(k!=='fort'||!((seArea(p).fort||0)+v46MilQueued(p,'fort')))}
+function v46MilitaryGrid(p){
+ const a=seArea(p),fort=a.fort||0,barracks=a.barracks||0,queue=seState().queue.filter(q=>q.p===p&&v46IsMilitary(q.kind)),cells=[...Array(fort).fill({kind:'fort'}),...Array(barracks).fill({kind:'barracks'}),...queue.map(q=>({kind:q.kind,pending:true}))];
+ return '<div class="v46-mil-head"><b>Espaços militares</b><strong>'+v46MilitaryUsed(p)+' / '+V46_MIL_SLOTS+'</strong></div><div class="v46-mil-grid">'+Array.from({length:V46_MIL_SLOTS},(_,i)=>{const q=cells[i],label=q?v43BuildName(q.kind)+(q.pending?' · Em construção':' · Concluído'):'Espaço militar livre';return '<div class="v46-mil-slot '+(q?q.pending?'pending':q.kind:'')+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+(q?seIcon(SE_TYPES[q.kind].icon):'+')+'</div>'}).join('')+'</div><div class="v46-mil-note">Forte: '+fort+'/1 · Quartéis: '+barracks+' · Em construção: '+queue.length+'</div>';
+}
+function v46NormalizeMilitary(st){
+ const I=st?.industry;if(!I||I.militarySlots46)return;
+ const used={},forts={};
+ for(const [p,a] of Object.entries(I.areas||{})){a.fort=Math.min(1,Math.max(0,Math.floor(Number(a.fort)||0)));a.barracks=Math.min(V46_MIL_SLOTS-a.fort,Math.max(0,Math.floor(Number(a.barracks)||0)));used[p]=a.fort+a.barracks;forts[p]=a.fort}
+ I.queue=(I.queue||[]).filter(q=>{if(!v46IsMilitary(q.kind))return true;const u=used[q.p]||0,f=forts[q.p]||0;if(u>=V46_MIL_SLOTS||(q.kind==='fort'&&f)){const c=st.c[q.o];if(c&&Number.isFinite(q.cost)&&q.work>0)natCredit(c,q.cost*.8*cl(1-q.done/q.work,0,1),'Estorno de obra militar incompatível');return false}used[q.p]=u+1;if(q.kind==='fort')forts[q.p]=1;return true});
+ I.militarySlots46=true;
+}
+function v46Meter(label,value,kind){
+ const n=cl(Number(value)||0,0,100);
+ return '<div class="v46-meter"><div class="v46-meter-label"><span>'+esc(label)+'</span><strong>'+f1(n)+'%</strong></div><div class="v46-meter-track '+kind+(n<33?' low':'')+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuenow="'+Math.round(n)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+n+'%"></i></div></div>';
+}
+function v46ProvinceStatus(p){
+ const d=v44Admin(p);if(!d)return '';
+ const g=v45Garrison(p.id),life=cl(g.hp/Math.max(.01,g.max)*100,0,100),soldiers=n=>Math.round(n*1000).toLocaleString('pt-BR');
+ return '<section class="v46-stat-card"><h3>Administração <strong>'+f1(d.level)+'/100</strong></h3><div class="v46-meter-track" role="progressbar" aria-label="Administração" aria-valuenow="'+Math.round(d.level)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+d.level+'%"></i></div><small>Arrecadação: '+f1((.80+.22*d.level/100)*100)+'% · Estabilidade: '+f1(d.stab)+'/100</small></section><section class="v46-stat-card"><h3>Guarnição territorial</h3><div class="v46-troops"><span>Efetivo</span><b>'+soldiers(g.hp)+' / '+soldiers(g.max)+'</b></div>'+v46Meter('Vida',life,'life')+v46Meter('Equipamento',g.eq,'equipment')+v47TroopsHTML(v47GarrisonTroops(g,p.id))+'</section>';
+}
+function v46RefreshProvince(){if(mode!=='game'||!selectedProvince||!S?.mil)return;const el=$('#sel').querySelector('.v46-status-panels');if(el)v24PatchHTML(el,v46ProvinceStatus(selectedProvince))}
+{const old=enter;enter=function(st){const r=old(st);v46NormalizeMilitary(S);return r}}
+{const old=day;day=function(){const r=old();v46RefreshProvince();return r}}
+
+/* v45 — individual map battle inspections and separate garrison campaigns.
+   All numbers are abstract game attributes; troops are represented in thousands. */
+const V47_TYPES=['i','c','a'],V47_NAMES={i:'Infantaria',c:'Cavalaria',a:'Artilharia'},V47_KITS={i:'kitI',c:'kitC',a:'kitA'};
+const V47_ORDERS={
+ push:{name:'Push',desc:'Avançar',power:1.12,guard:.92,advance:1.25,wear:1.12,icon:'➜'},
+ charge:{name:'Charge',desc:'Investida',power:1.30,guard:.75,advance:1.40,wear:1.55,icon:'»'},
+ defend:{name:'Defender',desc:'Manter posições',power:.70,guard:1.30,advance:.40,wear:.62,icon:'⛨'},
+ retreat:{name:'Recuar',desc:'Abandonar o combate',power:0,guard:1,advance:0,wear:0,icon:'↶'}
+};
+function v47GarrisonMix(p){return seArea(p).fort?{i:.72,c:.10,a:.18}:{i:.80,c:.12,a:.08}}
+function v47GarrisonTroops(g,p){
+ const mix=v47GarrisonMix(p),n=Math.max(0,g.hp||0);
+ if(!g.units47||V47_TYPES.some(k=>!Number.isFinite(g.units47[k])||g.units47[k]<0))g.units47=Object.fromEntries(V47_TYPES.map(k=>[k,n*mix[k]]));
+ const old=V47_TYPES.reduce((z,k)=>z+g.units47[k],0);
+ if(n>old+1e-8){for(const k of V47_TYPES)g.units47[k]+=(n-old)*mix[k]}
+ else if(old>n+1e-8){for(const k of V47_TYPES)g.units47[k]*=n/old}
+ return g.units47;
+}
+function v47GarrisonFraction(g,p){const u=v47GarrisonTroops(g,p),n=Math.max(.001,g.hp);return g.hp>0?Object.fromEntries(V47_TYPES.map(k=>[k,u[k]/n])):v47GarrisonMix(p)}
+function v47GarrisonRest(p,g,dt){
+ if(!S.c[g.o])return;
+ const stock=seCountry(g.o).stock,mix=v47GarrisonMix(p),rate=mHold(mS(p))===mCtl(mS(p))?1:.55;
+ const gain=Math.min(g.max-g.hp,.012*g.max*dt*rate,v31Manpower(g.o));
+ if(gain>0){v31Resources(S.c[g.o]).mp=Math.max(0,v31Resources(S.c[g.o]).mp-gain);g.hp+=gain;v47GarrisonTroops(g,p)}
+ const wanted=Math.min(100-g.eq,.8*dt*rate),unit= Math.max(.1,g.max);
+ if(wanted>0){let rest=0;for(const k of V47_TYPES){const need=unit*wanted*mix[k],take=Math.min(need,Math.max(0,Number(stock[V47_KITS[k]])||0));if(take>0&&seTake(g.o,{[V47_KITS[k]]:take}))rest+=take}g.eq=cl(g.eq+rest/unit,0,100)}
+}
+function v47Composition(list){const u={i:0,c:0,a:0};for(const a of list){const c=clComp(a);for(const k of V47_TYPES)u[k]+=a.n*c[k]}return u}
+function v47SideMix(list){const t=v47Composition(list),n=Math.max(.001,clSum(list));return Object.fromEntries(V47_TYPES.map(k=>[k,t[k]/n]))}
+function v47SideOfficer(list){return v14BattleOfficer(list)}
+function v47GarrisonOfficer(o){const g=S.c[o]&&v14Field(o);return g?{name:g.name,portrait:g.portrait,rank:g.rank,level:g.level}:null}
+function v47SiegeId(p,sg){return sg.uid47??='siege:'+p+':'+sg.start+':'+sg.by}
+function v47InitSiege(p,sg,side,def){
+ sg.start??=S.t;sg.by??=side[0]?.o;v47SiegeId(p,sg);sg.A=[...new Set(side.map(a=>a.o))];sg.D=[def];sg.pid=p;sg.ai=side.map(a=>a.id);
+ sg.da??=0;sg.dd??=0;sg.n??=clSum(side);sg.day??=S.t;sg.active=true;
+ sg.orders47??={a:'push',d:'defend',turn:'a',next:Math.max(S.t,sg.start+20),log:[{t:sg.start,side:'a',order:'push',same:false},{t:sg.start,side:'d',order:'defend',same:false}]};
+ return sg.orders47;
+}
+function v47PickOrder(role,old,info,roll=rnd()){
+ if(role==='a'&&(info.org<33||info.sup<22||info.eq<22||info.ratio<.26))return 'retreat';
+ if(roll<.30&&old!=='retreat')return old;
+ if(role==='a'){
+  if(info.org<50||info.sup<45||info.ratio<.63)return 'defend';
+  if(info.ratio>1.25&&info.org>65&&roll>.70)return 'charge';
+  return 'push';
+ }
+ if(info.life<40||info.gear<35||info.ratio>1.4)return 'defend';
+ if(info.life>65&&info.ratio<.70&&roll>.74)return 'charge';
+ if(info.ratio<.95&&roll>.45)return 'push';
+ return 'defend';
+}
+function v47OrderTick(sg,info){
+ const q=sg.orders47;if(S.t<q.next)return false;
+ // Each 20-day interval gives exactly one side an opportunity, alternating.
+ const role=q.turn,old=q[role],order=v47PickOrder(role,old,info);q[role]=order;
+ q.log.unshift({t:S.t,side:role,order,same:old===order});q.log.length=Math.min(12,q.log.length);
+ q.turn=role==='a'?'d':'a';q.next=S.t+20;return true;
+}
+function v47SiegeHistory(){return S.mil.siegeHistory47??=[]}
+function v47Related(A,D){return [...(A||[]),...(D||[])].some(o=>o===S.pid||clFriendly(S.pid,o)||mHostile(S.pid,o))}
+function v47SiegeSnapshot(p,sg,side,g){
+ const live=side.filter(a=>S.mil.a[a.id]&&!a.retreating);
+ sg.ai=live.map(a=>a.id);sg.n=clSum(live);sg.an=sg.n;sg.dn=g.hp;sg.dmax=g.max;sg.dgear=g.eq;sg.acomp=v47Composition(live);sg.dcomp={...v47GarrisonTroops(g,p)};sg.am=clMean(live,'mor');sg.as=clMean(live,'sup');sg.aeq=clMean(live,'eq');sg.acap=live.reduce((z,a)=>z+clWanted(a),0);sg.aCommander=v47SideOfficer(live)||sg.aCommander||null;sg.dCommander=v47GarrisonOfficer(g.o);sg.day=S.t;return sg;
+}
+function v47EndSiege(p,sg,result){
+ if(!sg||sg.active===false)return;
+ v47SiegeId(p,sg);sg.active=false;sg.result=result;sg.end=S.t;sg.pid=p;
+ const H=v47SiegeHistory();H.unshift({...sg,orders47:sg.orders47?JSON.parse(JSON.stringify(sg.orders47)):null});H.length=Math.min(H.length,45);
+ if(S.mil.sg[p]===sg)delete S.mil.sg[p];
+ if(v47Related(sg.A,sg.D)&&[...(sg.A||[]),...(sg.D||[])].includes(S.pid))log('Cerco de '+(mS(p)?.n||p)+': '+result+'.');
+ dirty=true;
+}
+function v47WithdrawSiege(side,def,voluntary){
+ if(voluntary)v32Voluntary++;
+ try{for(const a of side){if(!S.mil.a[a.id]||a.retreating)continue;delete a.siegeRoute47;clRetreat(a,clWar(a.o,def))}}
+ finally{if(voluntary)v32Voluntary--}
+}
+function v47SiegeRound(p,side,sg,speed){
+ const s=mS(p),def=mHold(s),g=v45Garrison(p),n=clSum(side);if(!n)return 0;
+ const q=v47InitSiege(p,sg,side,def),mix=v47SideMix(side),gm=v47GarrisonFraction(g,p),fort=seArea(p).fort?1:0,T=MT[mTerr(s)];
+ const org=clMean(side,'mor'),sup=clMean(side,'sup'),eq=clMean(side,'eq'),life=100*g.hp/Math.max(.01,g.max);
+ const amod=side.reduce((z,a)=>z+a.n*v14Mods(a).atk*v46LandNational(a,false).atk,0)/Math.max(.001,n);
+ const dmod=Math.max(.25,1+v45Mods(S.c[def],'garrison')+v45Mods(S.c[def],'def')+(v14OneMods(v14Field(def)).def||0)*.45)*v46MoralFactor(def);
+ const baseAtk=Math.max(.01,n*(.42+.58*org/100)*(.45+.55*sup/100)*(.45+.55*eq/100)*v40Role(mix,'atk')*amod);
+ const baseDef=Math.max(.05,g.hp*(.4+.6*g.eq/100)*v40Role(gm,'def')*(1+fort*.30)*T[1]*dmod);
+ v47OrderTick(sg,{org,sup,eq,life,gear:g.eq,ratio:baseAtk/baseDef});
+ if(q.a==='retreat'){v47WithdrawSiege(side,def,true);v47SiegeSnapshot(p,sg,side,g);sg.withdraw47=true;return 0}
+ const A=V47_ORDERS[q.a]||V47_ORDERS.push,D=V47_ORDERS[q.d]||V47_ORDERS.defend;
+ const ratio=baseAtk*A.power/Math.max(.05,baseDef*D.guard),r=cl(ratio,.12,3.5);
+ const war=clWar(side[0].o,def);
+ const dloss=Math.min(g.hp,g.hp*.065,Math.max(.0005,n*.009*r*A.wear/D.guard));
+ const aloss=Math.min(n*.045,g.hp*.012*cl(1/Math.max(.15,ratio),.12,3)*D.power/A.guard);
+ g.hp=Math.max(0,g.hp-dloss);v47GarrisonTroops(g,p);g.eq=cl(g.eq-Math.min(4.5,(dloss/Math.max(.1,g.max))*65+.18*A.wear),0,100);
+ let actual=0;
+ for(const a of side){if(!S.mil.a[a.id])continue;const share=a.n/Math.max(.001,n);actual+=clLoss(a,aloss*share,clWar(a.o,def)||war);if(!S.mil.a[a.id])continue;a.mor=cl(a.mor-(.18+cl(1/Math.max(.15,ratio),.1,3)*.35)*A.wear,0,100);a.eq=cl(a.eq-.20*A.wear,0,100);a.sup=cl(a.sup-.20*A.wear,0,100);a.bt=S.t;if(a.mor<18||a.eq<8||a.sup<8){delete a.siegeRoute47;clRetreat(a,clWar(a.o,def)||war)}}
+ sg.da+=actual;sg.dd+=dloss;
+ // Territorial progress is independent from the garrison's life. The garrison never retreats.
+ let delta=g.hp<=.01?cl(speed*.7,2.5,10):cl(speed*.23*(ratio-.50)*A.advance/(D.advance*.35+.72),-1.7,5.5);
+ if(q.d==='push'||q.d==='charge')delta-=Math.max(0,1.1-ratio)*D.power*.66;
+ sg.mods47={terrain:T[0],terrainDef:T[1],fort,atkOrder:q.a,defOrder:q.d,atkOfficer:amod,defOfficer:dmod,ratio,atkEquipment:eq,defEquipment:g.eq,atkSupply:sup};
+ v47SiegeSnapshot(p,sg,side,g);
+ if(!sg.ai.length){sg.withdraw47=true;return 0}
+ return delta;
+}
+/* Render compact battle details. Colors always follow the player's relation. */
+function v47Color(ids){if((ids||[]).some(o=>o===S.pid||clFriendly(S.pid,o)))return 'blue';if((ids||[]).some(o=>mHostile(S.pid,o)))return 'red';return 'neutral'}
+function v47Colors(A,D){let a=v47Color(A),d=v47Color(D);if(a==='neutral'&&d==='blue')a='red';if(d==='neutral'&&a==='blue')d='red';return [a,d]}
+const v47Num=n=>Math.round(Math.max(0,n||0)*1000).toLocaleString('pt-BR');
+function v47Flags(ids){return (ids||[]).slice(0,4).map(o=>flagMarkup(o)).join('')}
+function v47Names(ids){return esc((ids||[]).map(clName).join(', ')||'—')}
+function v47OfficerHTML(g,fallback){return '<div class="v47-officer">'+(g?v14Portrait(g.portrait,'tiny'):'<span class="v47-officer-empty">♟</span>')+'<div><b>'+esc(g?.name||fallback)+'</b><small>'+(g?'Nível '+g.level:'Comando local')+'</small></div></div>'}
+function v47TroopsHTML(counts){return '<div class="v47-troops">'+V47_TYPES.map(k=>'<div title="'+V47_NAMES[k]+'">'+seIcon(({i:'inf',c:'cav',a:'art'})[k])+'<span>'+V47_NAMES[k]+'</span><b>'+v47Num(counts?.[k])+'</b></div>').join('')+'</div>'}
+function v47Bar(label,n,kind=''){return v46Meter(label,cl(n||0,0,100),kind)}
+function v47Balance(label,percent,colors,l1,l2){const p=cl(percent||0,0,100);return '<div class="v47-balance-label"><span>'+esc(label)+'</span><strong>'+f1(p)+'%</strong></div><div class="v47-balance"><i class="'+colors[0]+'" style="width:'+p+'%"></i><i class="'+colors[1]+'" style="width:'+(100-p)+'%"></i></div><div class="v47-balance-leg"><span class="'+colors[0]+'">'+esc(l1)+'</span><span class="'+colors[1]+'">'+esc(l2)+'</span></div>'}
+function v47Heading(ids,role,g,fallback,color,n,extra=''){return '<div class="v47-combat-side '+color+'"><div class="v47-side-name"><div class="v47-flags">'+v47Flags(ids)+'</div><small>'+role+'</small><b>'+v47Names(ids)+'</b></div>'+v47OfficerHTML(g,fallback)+'<div class="v47-force">'+v47Num(n)+'<small>'+extra+'</small></div>'}
+function v47OrderHTML(k){const q=V47_ORDERS[k]||V47_ORDERS.defend;return '<div class="v47-order" title="'+esc(q.desc)+'"><span>'+q.icon+'</span><div><b>'+q.name+'</b><small>'+q.desc+'</small></div></div>'}
+function v47ModsHTML(m){if(!m)return '';const label=(key,name,detail)=>'<div class="v47-mod" title="'+esc(detail)+'"><span>'+name+'</span><b>'+key+'</b></div>';return '<div class="v47-mods">'+label(m.terrain,'Terreno','Modificador de defesa local: ×'+f1(m.terrainDef))+label(m.fort?' +30%':'—','Forte','Um forte aumenta a defesa da guarnição em 30%.')+label(f1((m.atkOfficer-1)*100)+'%','Comando atacante','Bônus médio dos comandantes e pesquisa das divisões.')+label(f1((m.defOfficer-1)*100)+'%','Comando defensor','Bônus de comando e efeitos nacionais.')+label(Math.round(m.atkSupply)+'%','Suprimento','Suprimento das divisões que atacam.')+label(f1(m.ratio)+'×','Pressão','Relação abstrata entre ataque e defesa.')+'</div>'}
+function v47SiegeHTML(sg,arch=false){
+ const colors=v47Colors(sg.A||[sg.by],sg.D||[mHold(mS(sg.pid))]),q=sg.orders47||{a:'push',d:'defend',turn:'a',next:sg.start+20,log:[]},p=sg.pid;
+ const g=arch?null:v45Garrison(p),dn=sg.dn??g?.hp??0,dm=sg.dmax??g?.max??dn,gear=sg.dgear??g?.eq??0,side=(sg.ai||[]).map(id=>S.mil.a[id]).filter(Boolean),at=sg.an??sg.n??0;
+ const head=v47Balance('Conquista do território',sg.pr,colors,Math.round(sg.pr)+'% conquistado',Math.round(100-sg.pr)+'% defendido');
+ const a=v47Heading(sg.A||[sg.by],'Atacantes',sg.aCommander,'General de divisão',colors[0],at,'tropas')+v47OrderHTML(q.a)+v47Bar('Vida',100*at/Math.max(.01,sg.acap||at),'life')+v47Bar('Organização',sg.am)+v47Bar('Equipamento',sg.aeq,'equipment')+v47TroopsHTML(sg.acomp||v47Composition(side))+'<div class="v47-loss">Perdas: '+v47Num(sg.da)+'</div></div>';
+ const d=v47Heading(sg.D||[g?.o],'Guarnição',sg.dCommander,'Comandante da guarnição',colors[1],dn,' / '+v47Num(dm)+' tropas')+v47OrderHTML(q.d)+v47Bar('Vida',100*dn/Math.max(.01,dm),'life')+v47Bar('Equipamento',gear,'equipment')+v47TroopsHTML(sg.dcomp||(g?v47GarrisonTroops(g,p):{}))+'<div class="v47-loss">Perdas: '+v47Num(sg.dd)+'</div><small class="v47-no-retreat">Não recua · sem organização</small></div>';
+ const orderLog=(q.log||[]).slice(0,4).map(x=>'<div><span>'+fmtD(x.t)+' · '+(x.side==='a'?'Atacantes':'Guarnição')+'</span><b>'+esc((V47_ORDERS[x.order]||V47_ORDERS.defend).name)+(x.same?' (mantida)':'')+'</b></div>').join('');
+ return head+'<div class="v47-versus">'+a+d+'</div><div class="v47-order-next">'+(arch?esc(sg.result||'Encerrado'):'Próxima ordem: '+(q.turn==='a'?'atacantes':'guarnição')+' · '+Math.max(0,q.next-S.t)+' dias')+'</div><h3>Modificadores</h3>'+v47ModsHTML(sg.mods47)+(orderLog?'<details class="v47-log"><summary>Histórico de ordens</summary>'+orderLog+'</details>':'')+(!arch&&side.some(a=>a.o===S.pid&&!a.retreating)?'<div class="v47-actions"><button data-v47-action="siegewithdraw" '+(S.t-sg.start<3?'disabled':'')+'>Retirar minhas divisões</button></div>':'');
+}
+function v47DivisionHTML(b,arch=false){
+ const colors=v47Colors(b.A,b.D),lanes=b.lanes||[],counts=key=>{const x={i:0,c:0,a:0};for(const l of lanes)for(const k of V47_TYPES)x[k]+=(l[key]?.frontBy?.[k]||0)+(l[key]?.rearBy?.[k]||0);return x};
+ const side=(role,ids,g,col,n,org,sup,eq,loss,comp)=>v47Heading(ids,role,g,'Sem general',col,n,'tropas')+v47Bar('Organização',org)+v47Bar('Equipamento',eq,'equipment')+v47Bar('Suprimento',sup)+v47TroopsHTML(comp)+'<div class="v47-loss">Perdas: '+v47Num(loss)+'</div></div>';
+ return v47Balance('Equilíbrio de força',b.adv??50,colors,'Atacantes','Defensores')+'<div class="v47-versus">'+side('Atacantes',b.A,b.aCommander,colors[0],b.an??b.aTotal,b.am,b.as,b.aeq,b.da,counts('a'))+side('Defensores',b.D,b.dCommander,colors[1],b.dn??b.dTotal,b.dm,b.ds,b.deq,b.dd,counts('d'))+'</div><h3>Modificadores</h3><div class="v47-mods"><div class="v47-mod"><span>Terreno</span><b>'+esc(MT[mTerr(mS(b.pid))][0])+'</b></div><div class="v47-mod"><span>Largura</span><b>'+v47Num(b.width)+'</b></div><div class="v47-mod"><span>Engajados (A / D)</span><b>'+v47Num(b.aeng)+' / '+v47Num(b.deng)+'</b></div></div>'+(lanes.length?'<details class="v47-log"><summary>Centro e flancos</summary>'+lanes.map(l=>'<div><span>'+esc(({left:'Flanco esquerdo',center:'Centro',right:'Flanco direito',l:'Flanco esquerdo',c:'Centro',r:'Flanco direito'})[l.key]||l.key)+'</span><b>'+Math.round(l.adv||0)+' : '+(100-Math.round(l.adv||0))+'</b></div>').join('')+'</details>':'')+(!arch&&(b.ids||[]).some(id=>S.mil.a[id]?.o===S.pid)?'<div class="v47-actions"><button data-v47-action="select">Selecionar divisões</button><button data-v47-action="withdraw" '+(S.t-b.start<3?'disabled':'')+'>Recuar</button></div>':'')+(b.removed32?.length?'<small class="v47-no-retreat">Divisões removidas: '+b.removed32.length+'</small>':'');
+}
+function v47NavalHTML(b){const c=v47Colors(b.a,b.b);return v47Balance('Equilíbrio naval',b.balance??50,c,'Esquadra 1','Esquadra 2')+'<div class="v47-versus">'+[ ['a','strA','lossA',c[0]],['b','strB','lossB',c[1]]].map(([k,n,l,col])=>'<div class="v47-combat-side '+col+'"><div class="v47-flags">'+v47Flags(b[k])+'</div><b>'+v47Names(b[k])+'</b><div class="v47-force">'+Math.round(b[n]||0)+'<small>navios</small></div><div class="v47-loss">Perdas: '+Math.round(b[l]||0)+'</div></div>').join('')+'</div><div class="v47-order-next">'+(b.rounds||0)+' rodada(s)</div>'}
+let v47Inspect=null;
+function v47Lookup(kind,id){
+ if(kind==='land'){const b=id.startsWith('history:')?S.mil.bhist.find(x=>'history:'+x.id+':'+x.start===id):S.mil.bt[id]||S.mil.bhist.find(x=>x.id===id);return b?{b,arch:!b.active}:null}
+ if(kind==='siege'){const live=Object.entries(S.mil.sg).find(([p,x])=>v47SiegeId(p,x)===id),b=live?.[1]||v47SiegeHistory().find(x=>x.uid47===id);if(live){b.pid=live[0];b.A??=[b.by];b.D??=[mHold(mS(b.pid))]}return b?{b,arch:b.active===false}:null}
+ const N=v33SeaState(),b=id.startsWith('history:')?N.history.find(x=>'history:'+x.id+':'+x.start===id):N.battles[id]||N.history.find(x=>x.id===id);return b?{b,arch:!N.battles[id]}:null;
+}
+function v47BattleTitle(kind,b){return kind==='naval'?v34BattleName(b):mS(b.pid)?.n||b.pid}
+function v47RenderBattle(){
+ if(!v47Inspect||mode!=='game'||!S?.mil)return;const r=v47Lookup(v47Inspect.kind,v47Inspect.id);if(!r){v47CloseBattle();return}
+ const {b,arch}=r,kind=v47Inspect.kind,name=v47BattleTitle(kind,b),label=kind==='siege'?'Cerco à guarnição':kind==='naval'?'Combate naval':'Batalha de divisões';
+ const h='<div class="v47-battle"><header class="v47-battle-top"><div><small>'+label+'</small><h2>'+esc(name)+'</h2><small>'+Math.max(1,(b.end??S.t)-b.start+1)+' dias · '+(arch?esc(b.result||'Encerrada'):'Em curso')+'</small></div><button class="v46-close" data-v47-action="close" title="Fechar" aria-label="Fechar combate">×</button></header>'+(kind==='siege'?v47SiegeHTML(b,arch):kind==='land'?v47DivisionHTML(b,arch):v47NavalHTML(b))+'<div class="v47-footer"><button data-v47-action="locate">◎ Localizar no mapa</button></div></div>';
+ $('#sel').hidden=false;v24PatchHTML($('#sel'),h);
+}
+function v47OpenBattle(kind,id){
+ if(!v47Lookup(kind,id))return false;v47Inspect=null;selectedProvince=null;sel=null;openP=null;panel();v47Inspect={kind,id};v47RenderBattle();$('#sel').scrollTop=0;dirty=true;return true;
+}
+function v47CloseBattle(){if(!v47Inspect)return;v47Inspect=null;$('#sel').hidden=true;dirty=true}
+function v47Hit(x,y){
+ if(mode!=='game'||!S?.mil)return null;const M=S.mil,l=[...(M.bhit||[]).map(h=>({...h,kind:'land'})),...(M.shit||[]).filter(h=>M.sg[h.p]).map(h=>({...h,id:h.id||v47SiegeId(h.p,M.sg[h.p]),kind:'siege'})),...(M.nbhit34||[]).map(h=>({...h,kind:'naval'}))];return l.filter(h=>Math.hypot(x-h.x,y-h.y)<=15).sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0]||null;
+}
+function v47BattleRow(kind,b,arch=false){const id=kind==='siege'?v47SiegeId(b.pid,b):arch?'history:'+b.id+':'+b.start:b.id,name=v47BattleTitle(kind,b),colors=v47Colors(b.A||b.a||[b.by],b.D||b.b||[]),progress=kind==='siege'?b.pr:kind==='land'?b.adv:b.balance;return '<button class="v47-battle-row" data-v47-kind="'+kind+'" data-v47-id="'+esc(id)+'"><span class="v47-row-icon">'+(kind==='siege'?'⛨':kind==='naval'?'⚓':'⚔')+'</span><span><b>'+esc(name)+'</b><small>'+esc(arch?b.result||'Encerrada':kind==='siege'?'Cerco à guarnição':'Combate em curso')+'</small></span>'+(!arch?'<span class="v47-row-progress '+colors[0]+'">'+Math.round(progress||0)+'%</span>':'')+'<span>›</span></button>'}
+function v47CompactBattles(){const list=clBattleActive().filter(b=>v47Related(b.A,b.D)),sieges=Object.entries(S.mil.sg).map(([p,b])=>{b.pid=p;return b}).filter(b=>v47Related(b.A||[b.by],b.D||[mHold(mS(b.pid))])),hist=[...S.mil.bhist.filter(b=>v47Related(b.A,b.D)).map(b=>['land',b]),...v47SiegeHistory().filter(b=>v47Related(b.A,b.D)).map(b=>['siege',b])].sort((a,b)=>(b[1].end||0)-(a[1].end||0)).slice(0,15);return '<h3>Combates em curso</h3>'+(list.length||sieges.length?list.map(b=>v47BattleRow('land',b)).join('')+sieges.map(b=>v47BattleRow('siege',b)).join(''):'<p class="cl-small">Nenhum combate em curso.</p>')+'<h3>Histórico</h3>'+(hist.length?hist.map(([k,b])=>v47BattleRow(k,b,true)).join(''):'<p class="cl-small">Nenhum combate registrado.</p>')}
+document.addEventListener('click',e=>{const t=e.target.closest?.('[data-v47-action],[data-v47-kind]');if(!t||mode!=='game'||t.disabled)return;e.preventDefault();e.stopImmediatePropagation();if(t.dataset.v47Kind)return v47OpenBattle(t.dataset.v47Kind,t.dataset.v47Id);if(!v47Inspect)return;const r=v47Lookup(v47Inspect.kind,v47Inspect.id);if(!r||t.dataset.v47Action==='close')return v47CloseBattle();const b=r.b;switch(t.dataset.v47Action){case 'locate':if(v47Inspect.kind==='naval')centerWorld(...projected(...v34Center(b.sea34)),Math.max(view.k,4));else clFocus(b.pid);break;case 'select':{clSelect((b.ids||[]).filter(id=>S.mil.a[id]?.o===S.pid));v47CloseBattle();openP='war';S.mil.tab='ar';panel();break}case 'siegewithdraw':{if(v47Inspect.kind!=='siege'||r.arch||S.t-b.start<3)break;const p=b.pid,all=(b.ai||[]).map(id=>S.mil.a[id]).filter(a=>a&&!a.retreating),mine=all.filter(a=>a.o===S.pid);v47WithdrawSiege(mine,(b.D||[])[0],true);v47SiegeSnapshot(p,b,all,v45Garrison(p));if(!b.ai.length){b.orders47.a='retreat';v47EndSiege(p,b,'Retirada dos atacantes')}break}case 'withdraw':clWithdraw((b.ids||[]).map(id=>S.mil.a[id]).filter(a=>a?.o===S.pid));break}if(v47Inspect)v47RenderBattle()},true);
+{const old=select;select=function(id){v47CloseBattle();return old(id)}}
+{const old=selectProvince;selectProvince=function(p){v47CloseBattle();return old(p)}}
+{const old=panel;panel=function(){if(openP&&v47Inspect)v47CloseBattle();return old()}}
+{const old=day;day=function(){const r=old();if(v47Inspect)v47RenderBattle();return r}}
+{const old=enter;enter=function(st){v47CloseBattle();return old(st)}}
+{const old=mapHover;mapHover=function(e){old(e);if(mode!=='game'||drag||v35MapPick||seMapMode()||['peace','col'].includes(openP))return;const h=v47Hit(e.clientX,e.clientY);if(!h)return;const r=v47Lookup(h.kind,h.id);if(!r)return;const t=$('#tip');t.innerHTML='<b>'+esc(v47BattleTitle(h.kind,r.b))+'</b><br>'+(h.kind==='siege'?'Cerco à guarnição · '+Math.round(r.b.pr||0)+'% conquistado':h.kind==='naval'?'Combate naval':'Batalha de divisões')+'<br>Clique para inspecionar.';t.hidden=false;t.style.left=Math.max(5,Math.min(e.clientX+16,innerWidth-t.offsetWidth-8))+'px';t.style.top=Math.max(5,Math.min(e.clientY+16,innerHeight-t.offsetHeight-8))+'px'}}
+
+/* v46 — Tutti i Percorsi: corrections following campaign audit. */
+function v46MoralFactor(o){return cl(.70+(S.italy45?.morale?.[o]??75)/250,.55,1.20)}
+function v46LandNational(a,defending){const c=S.c[a.o],m=v46MoralFactor(a.o),fort=defending&&mHold(mS(a.p))===a.o?(seArea(a.p).fort||0)*.06:0;return {atk:m*Math.max(.2,1+v45Mods(c,'atk')),def:m*Math.max(.2,1+v45Mods(c,'def')+fort),org:Math.max(.2,1+v45Mods(c,'org'))}}
+function v46MilitiaQuote(c,n,size=2){const p=mHome(c.id),mix={i:.78,c:.12,a:.10},one=seEquipment(size,mix),equipment=Object.fromEntries(Object.entries(one).map(([k,v])=>[k,n*v]));
+ const why=!p||!vdProvinceOK(c.id,p.id)?'Requer uma capital própria controlada e sem combate.':v31Manpower(c.id)+1e-8<n*size?'Manpower insuficiente: '+v31People(n*size)+' necessários.':!seHas(c.id,equipment)?'Equipamentos insuficientes: '+Object.entries(equipment).map(([k,v])=>SE_GOODS[k].name+' '+v).join(' · '):'';
+ return {p,mix,equipment,why}}
+function v46RomagnaPenalty(c){const p=mS('PAP-romanha');if(p&&mCtl(p)===c.id){const d=v44Admin(p);d.level=cl(d.level-25,0,100);v44AdminInvalidate()}}
+function v46PrepareItaly(){for(const id of V45_ITALIANS)if(S.c[id]&&hasState(id,S))v45Data(S.c[id])}
+{const prev=milInit;milInit=function(st){const r=prev(st);if(S?.mil)v46PrepareItaly();return r}}
+/* Autonomous national decisions and choices. AI uses the same prerequisites and treasury. */
+const V46_AI_PRIORITY={
+ SAR:['code','statuto','ticino','fervor','secret','conspire','veterans','uprising','train','recruit','culture','calm','rail'],
+ VEN:['reforms','terraferma','book','five','rations','rail','tax','plebiscite','neutral'],
+ NAP:['tanucci','central','portici','carbon','swiss','coup','expedition'],
+ PAP:['fiscal','encyclical','abolish','amnesty','consult','league','federation','modern']
+};
+const V46_AI_HIST={VEN:{ultimatum:'abdicate',north:'both',plebiscite:'sardinia',northvictory:'federation'},NAP:{parthenope:'exile',caserta:'unite',nola:'austria'},PAP:{tolentino:'sign',vienna:'restore',allocution:'refuse'},SAR:{success:'ignore',french:'exile',barracks:'abdicate',republic1848:'reform'}};
+function v46AIDaily(c){
+ const nation=v45Data(c),d=v30State(S,c.id);
+ for(const a of Object.values(d.active)){if(!a.id.startsWith('it45-')||a.end>S.t)continue;const x=v45Groups(c).flatMap(g=>g.choices).find(x=>x.id===a.id);if(x&&v30Finish(c,x))continue;delete d.active[a.id];natCredit(c,(a.cost||0)*.75,'Estorno parcial: '+a.title)}
+ for(const e of Object.values(v45Root().events).filter(e=>e.o===c.id&&!e.resolved)){
+  const preferred=S.opts.history&&V46_AI_HIST[c.id]?.[e.id];
+  const opts=[...e.opts].sort((a,b)=>preferred?Number(b.id===preferred)-Number(a.id===preferred):v14Hash(c.id+e.id+a.id+S.seed)-v14Hash(c.id+e.id+b.id+S.seed));
+  for(const choice of opts)if(v45EventAct(e.key,choice.id,true))break;
+ }
+ if(S.t-(nation.aiDecision46??-30)<30)return;nation.aiDecision46=S.t;
+ if(Object.keys(d.active).some(id=>id.startsWith('it45-')))return;
+ const choices=v45Groups(c).flatMap(g=>g.choices),ids=V46_AI_PRIORITY[c.id]||[];
+ // Prefer one-time development decisions over recurring military bonuses.
+ const options=choices.filter(x=>ids.includes(x.id.slice(('it45-'+c.id+'-').length))&&(!x.once||!d.used[x.id]))
+ .sort((a,b)=>Number(b.once)-Number(a.once)||ids.indexOf(a.id.slice(9))-ids.indexOf(b.id.slice(9)));
+ for(const x of options){const s=v30Status(c,x),pp=v31DecisionCost(x);if(!s.ok||c.treasury-s.cost<gdp(c)*.002||!v31PPAllowed(c,pp,true))continue;
+  if(!natSpend(c,s.cost,'Decisão: '+x.title))continue;
+  if(!v31SpendPP(c,pp,'Decisão: '+x.title)){natCredit(c,s.cost,'Estorno');continue}
+  if(x.days){d.active[x.id]={id:x.id,start:S.t,end:S.t+x.days,cost:s.cost,title:x.title,fx:x.fx};}
+  else if(!v30Finish(c,x)){natCredit(c,s.cost,'Estorno');v31CreditPP(c,pp,'Estorno');continue}
+  break;
+ }
+}
+/* Replace only overlapping territorial clauses. The unrelated calendar still runs. */
+const V46_REPLACED_HISTORY=new Set(['h058','h076','h093','h096']);
+{const prev=historyEvent;historyEvent=function(st,e,announce){
+ if(st!==S||mode!=='game'||!st.opts.history||!V46_REPLACED_HISTORY.has(e.id))return prev(st,e,announce);
+ const skip=(id,m)=>{
+  if(e.id==='h096')return V45_SIC.includes(id);
+  if(e.id==='h058')return id.startsWith('VEN-');
+  if(e.id==='h076')return id.startsWith('VEN-');
+  if(e.id==='h093')return id.startsWith('VEN-')||id==='GEN-liguria';
+  return false;
+ };
+ const moves=e.moves.map(m=>({...m,ids:m.ids.filter(id=>!skip(id,m))})).filter(m=>m.ids.length);
+ const updates={...e.updates};if(e.id==='h096')delete updates.NAP;
+ const partial={...e,moves,updates,create:e.create.filter(id=>moves.some(m=>m.to===id))};
+ if(moves.length||Object.keys(updates).length||partial.claims.length||partial.war)return prev(st,partial,announce);
+ v30Archive(st,e,'O conteúdo nacional de Tutti i Percorsi substitui este acontecimento.');return false;
+}}
+/* Existing saves: suppress old duplicate prompts; repair only unambiguous old effects once. */
+function v46Migrate(){if(!S?.mil)return;v46PrepareItaly();const root=v45Root();if(root.version46)return;root.version46=1;
+ for(const id of Object.keys(S.decisions30?.countries||{})){const d=v30State(S,id);for(const e of Object.values(d.events)){if(V46_REPLACED_HISTORY.has(e.id)&&!e.resolved&&V45_ITALIANS.includes(id)){e.resolved=true;e.choice='expansion46'}}}
+ const pap=S.c.PAP,nap=S.c.NAP;
+ if(pap&&root.events['PAP:tolentino']?.choice==='sign'&&!v45Flag(pap,'restored')&&v45Year()<1815&&mCtl(mS('PAP-romanha'))==='PAP')v45Transfer(['PAP-romanha'],'KNI',['PAP']);
+ if(pap&&v45Flag(pap,'romagnaUnrest')>S.t)v46RomagnaPenalty(pap);
+ if(nap&&root.events['NAP:caserta']?.choice==='unite')v45M(nap,'separatism',20);
+}
+{const prev=enter;enter=function(st){const r=prev(st);v46Migrate();return r}}

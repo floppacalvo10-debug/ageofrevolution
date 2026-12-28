@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Age of Revolutions — Tutti i Percorsi - v43</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Age of Revolutions — Tutti i Percorsi - v46</title>
 <meta name="claude:search" content="Jogo de grande estratégia histórica no navegador, de 1750 a 1850. Você escolhe um Estado em um mapa-múndi esquemático, acompanha o calendário, ajusta impostos e vê economia, estabilidade e rivais evoluírem. Visual de pergaminho azul-marinho e dourado, parecido com Victoria 3 ou Europa Universalis.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Source+Sans+3:wght@400;600&display=swap">
@@ -1493,10 +1493,103 @@ body.v35-map-picking #mod,body.v35-map-picking #panel,body.v35-map-picking #v19N
 @media(max-width:640px), (max-height:570px){#menu .aor-expansion-tile{width:53px;height:53px}#menu .aor-expansion-tile img{width:47px;height:47px}#menu .aor-expansions{left:10px;bottom:12px}#menu .aor-expansion-edition{margin-bottom:10px}#menu .aor-expansion-active{width:17px;height:17px;font-size:10px;line-height:15px}}
 @media(prefers-reduced-motion:reduce){#menu .aor-expansion-tile,#menu .aor-expansion-tip{transition:none}}
 </style><style>.v45-meters{display:grid;gap:8px;padding:9px 12px;background:rgba(108,126,103,.09)}.v45-meter header{display:flex;justify-content:space-between;font-size:12px;gap:12px}.v45-bar,.v45-balance{position:relative;height:13px;overflow:hidden;background:#27383d;border-radius:3px;border:1px solid #9c967f}.v45-bar i{height:100%;display:block;transition:width .3s}.v45-balance{background:linear-gradient(90deg,#a35e4e,#b7aa78,#569280)}.v45-balance i{position:absolute;height:100%;width:4px;background:#fff1c7;box-shadow:0 0 3px #000}.v45-college{display:flex;align-items:center;justify-content:center;gap:20px}.v45-college-wheel{width:140px;aspect-ratio:1;border-radius:50%;position:relative;background:#24343b;border:2px solid #99845b}.v45-college-wheel i{width:8px;height:8px;border-radius:50%;position:absolute;transform:translate(-50%,-50%)}.v45-ring{display:flex;flex-direction:column;align-items:center;gap:5px}.v45-ring>div{height:105px;width:105px;border:2px solid #c4ac76;border-radius:100%;display:grid;place-items:center}.v45-ring strong{display:grid;place-items:center;background:#1d323e;color:#f0e7c9;border-radius:50%;width:65px;height:65px;font-size:20px}.v45-category-art{width:100%;max-height:170px;object-fit:cover;border:1px solid #a0906a;border-radius:4px}.v45-cities{position:relative;background:#2b4957;height:270px;border:1px solid #b6a983}.v45-cities svg{width:100%;height:100%}.v45-cities button{position:absolute;transform:translate(-50%,-50%);border:1px solid #d5c998;color:white;padding:4px 6px;border-radius:5px;cursor:pointer;font-size:11px}.v45-event{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;background:#081015ba;backdrop-filter:blur(3px);padding:15px}.v45-event[hidden]{display:none}.v45-event-card{width:min(570px,96vw);max-height:92vh;overflow:auto;background:#f3e9d2;border:2px solid #a59063;color:#213c44;box-shadow:0 12px 60px #000b;padding:20px;border-radius:7px}.v45-event-card header{display:flex;align-items:center;justify-content:space-between;color:#627c79;letter-spacing:1px}.v45-event-card header button{cursor:pointer;background:transparent;color:inherit;border:1px solid #a59063;font-size:18px}.v45-event-card h2{font-family:Georgia,serif;font-size:25px;text-align:center;margin:16px 0}.v45-event-card p{text-align:center;line-height:1.55}.v45-event-options{display:grid;gap:9px}.v45-event-options button{cursor:pointer;background:#254653;color:#fff4d6;border:1px solid #ad9871;padding:11px;border-radius:4px;text-align:center}.v45-event-options button:hover{background:#436c70}.v45-event-options small{display:block;margin:5px 0 0;color:#cfdbc9}.v45-event-card footer{font-size:11px;text-align:center;margin-top:14px}.v45-event-card.super{width:min(760px,96vw);background:#151d20;color:#f2e3bd;border:3px double #c4a564}.v45-event-card.super h2{font-size:clamp(24px,4vw,45px);letter-spacing:3px;color:#e6d1a3}.v45-event-card.super img{width:100%;max-height:48vh;object-fit:cover;border:1px solid #947c55}.v45-moral{padding:8px;background:#263f46;color:#f1e2c6;border:1px solid #847757;display:flex;justify-content:space-between;font-size:12px}.v45-judiciary{background:#f7f0df;border:1px solid #afa68d;padding:18px;border-radius:5px}.v45-build-title{font-weight:700;margin:8px 0}.vd-template[draggable=true]{cursor:grab}.vd-template[draggable=true]:active{cursor:grabbing}
-</style></head><body>
+</style><style>
+/* v44 — painel provincial compacto e obras militares */
+#sel:has(.v46-province){background:#142638;color:#f4edda;border:1px solid #897c58;border-radius:9px;padding:12px;max-height:calc(100vh - 95px);box-shadow:0 7px 25px #07111e88;width:310px;box-sizing:border-box}
+#sel .v46-province-header{display:grid;grid-template-columns:auto 1fr 30px;align-items:center;gap:9px;padding-bottom:10px;border-bottom:1px solid #526272}
+#sel .v46-province-header h2{font:600 19px/1.2 Georgia,serif;color:#f9efd5;margin:0;overflow-wrap:anywhere}
+#sel .v46-province-flag{display:flex;align-items:center;background:none;border:0;padding:0;color:inherit;cursor:pointer}
+#sel .v46-province-flag img{max-width:44px;max-height:30px;object-fit:contain}
+#sel .v46-close{width:30px;height:30px;padding:0;display:grid;place-items:center;background:#552a30;border:1px solid #ad5757;border-radius:5px;color:#ff9792;font:700 24px/1 sans-serif;cursor:pointer}
+#sel .v46-close:hover,#sel .v46-close:focus-visible{background:#a54143;color:white;outline:1px solid #ffb4a5}
+#sel .v46-pop{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0 0;font-size:13px;color:#b8cad6}
+#sel .v46-pop strong{color:#f8eed7;font-variant-numeric:tabular-nums}
+#sel .v46-status-panels{display:grid;gap:9px;margin-top:11px}
+#sel .v46-stat-card{background:#1d3847;border:1px solid #4c6370;border-radius:6px;padding:10px;color:#e9eeec}
+#sel .v46-stat-card h3{color:#f3e7c9;font-size:13px;font-weight:650;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+#sel .v46-stat-card h3 strong{font-size:12px;color:#afd8b9}
+#sel .v46-meter{display:grid;gap:4px;margin-top:7px}
+#sel .v46-meter-label{display:flex;justify-content:space-between;font-size:12px;color:#cad7dd;gap:6px}
+#sel .v46-meter-label strong,#sel .v46-troops b{color:#f6ebcf;font-variant-numeric:tabular-nums}
+#sel .v46-meter-track{height:8px;border-radius:4px;background:#0d202c;overflow:hidden;border:1px solid #59707a}
+#sel .v46-meter-track i{display:block;height:100%;background:linear-gradient(90deg,#a98d53,#79bb97);border-radius:3px}
+#sel .v46-meter-track.life i{background:#71b58d}
+#sel .v46-meter-track.equipment i{background:#d8b77a}
+#sel .v46-meter-track.low i{background:#d77b66}
+#sel .v46-stat-card small{display:block;color:#b9cbd4;font-size:11px;margin-top:7px;line-height:1.45}
+#sel .v46-troops{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#c4d6df;padding:3px 0;margin-bottom:4px;gap:8px}
+.v46-mil-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px 0}
+.v46-mil-slot{aspect-ratio:1.15;min-width:0;display:grid;place-items:center;border:1px dashed #8d958f;border-radius:5px;background:#d8dbcb;color:#7e8a85;position:relative}
+.v46-mil-slot svg{width:23px;height:23px}
+.v46-mil-slot.fort{background:#344754;border-color:#8c9eaa;color:#f1ddaa;border-style:solid}
+.v46-mil-slot.barracks{background:#426553;border-color:#6d9076;color:#fff3d1;border-style:solid}
+.v46-mil-slot.pending{background:#dfc996;color:#715626;border-color:#ab8543;border-style:dashed}
+.v46-mil-slot.pending:after{content:'◷';position:absolute;bottom:1px;right:3px;font-size:12px}
+.v46-mil-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:8px}
+.v46-mil-note{font-size:11px;color:inherit;line-height:1.45}
+.v46-build-treasury{font-size:12px;padding:7px 10px;margin:6px 0;border:1px solid #aaa58e;border-radius:5px;display:flex;justify-content:space-between;gap:8px}
+
+</style>
+<style>
+/* v45: compact battle inspection in the original province-panel visual language. */
+#sel:has(.v47-battle){z-index:6;width:min(440px,calc(100vw - 79px));max-width:440px;max-height:calc(100vh - 94px);background:#142638;color:#edf0e8;border:1px solid #8d805d;border-radius:9px;padding:12px;box-sizing:border-box;box-shadow:0 9px 25px #07111eb0}
+.v47-battle-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid #536675;padding-bottom:10px;margin-bottom:10px}
+#sel .v47-battle-top h2{font:600 20px/1.2 Georgia,serif;margin:2px 0 4px;color:#f6ead0}
+#sel .v47-battle-top small{color:#b6cbd6;font-size:11px}
+.v47-balance-label,.v47-balance-leg{display:flex;justify-content:space-between;gap:6px;font-size:12px;align-items:center}
+.v47-balance-label{color:#e8e0cc;margin:4px 0 6px}
+.v47-balance{height:12px;display:flex;border:1px solid #70818b;background:#0b1924;border-radius:4px;overflow:hidden}
+.v47-balance i{height:100%;display:block;transition:width .16s}
+.v47-balance i.blue{background:#669bcf}.v47-balance i.red{background:#c96d66}.v47-balance i.neutral{background:#81919b}
+.v47-balance-leg{margin:5px 0 10px;font-size:11px}
+.v47-balance-leg .blue,.v47-row-progress.blue{color:#9acbff}.v47-balance-leg .red,.v47-row-progress.red{color:#ffaea5}.v47-balance-leg .neutral{color:#c2c9cc}
+.v47-versus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.v47-combat-side{background:#1b3444;border:1px solid #586b77;border-top:3px solid #8798a0;border-radius:6px;padding:8px;min-width:0}
+.v47-combat-side.blue{border-top-color:#79afe0}.v47-combat-side.red{border-top-color:#ce7770}
+.v47-side-name{min-height:52px;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.v47-side-name small,.v47-officer small,.v47-force small,.v47-order small{display:block;font-size:10px;color:#b4c8d1}
+.v47-side-name b{font-size:12px;color:#f1ebd4;overflow-wrap:anywhere}
+.v47-flags{display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:16px}
+.v47-flags img{max-width:26px;max-height:17px;object-fit:contain}
+.v47-officer{display:flex;align-items:center;gap:6px;min-height:39px;margin:6px 0}
+.v47-officer>div{min-width:0;overflow-wrap:anywhere}.v47-officer b{font-size:11px;display:block;color:#f0e7ce}
+.v47-officer .v14-portrait,.v47-officer-empty{width:32px!important;height:40px!important;flex:0 0 32px}
+.v47-officer-empty{background:#304958;border:1px solid #596a72;border-radius:4px;display:grid;place-items:center;color:#ddc99e;font-size:22px}
+.v47-force{font:700 20px/1.2 Georgia,serif;color:#f8eed9;margin:5px 0 7px;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px}
+.v47-force small{font:400 10px system-ui,sans-serif}
+.v47-order{display:flex;align-items:center;gap:6px;background:#102b39;border:1px solid #536b77;border-radius:4px;padding:5px;margin:5px 0 8px}
+.v47-order>span{font-size:20px;color:#d6bb82}.v47-order b{font-size:12px;color:#f4e7c5}
+#sel .v47-battle .v46-meter{margin-top:6px}.v47-battle .v46-meter-label{font-size:11px!important}
+.v47-troops{display:grid;gap:4px;margin-top:9px}
+.v47-troops>div{display:flex;align-items:center;gap:4px;font-size:10px;min-width:0;color:#c4d3d9}
+.v47-troops svg{width:14px;height:14px;flex:0 0 14px;color:#e3ca94}
+.v47-troops b{margin-left:auto;color:#f4ebd2;font-size:11px;font-variant-numeric:tabular-nums}
+.v47-loss{color:#e0b0a1;font-size:11px;margin-top:8px;border-top:1px solid #49606e;padding-top:6px}
+.v47-no-retreat{display:block;color:#b9cbd4!important;font-size:10px;margin-top:5px}
+.v47-order-next{border:1px solid #6a786f;background:#203e43;padding:7px 8px;margin:8px 0;border-radius:4px;color:#dfebd6;font-size:12px}
+#sel .v47-battle h3{font-size:13px;margin:10px 0 6px;color:#e7d8b4}
+.v47-mods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.v47-mod{display:flex;flex-direction:column;gap:3px;background:#203c4a;border:1px solid #4c6170;border-radius:4px;padding:6px;font-size:11px;color:#b7cad3}
+.v47-mod b{font-size:12px;color:#f1e5c6}
+#sel .v47-log{border:1px solid #506777;border-radius:4px;margin:8px 0;padding:7px;color:#d3e0e2;font-size:11px}
+.v47-log summary{cursor:pointer;color:#d9ddc9}.v47-log>div{display:flex;justify-content:space-between;gap:4px;border-top:1px solid #3e5463;padding:5px 0;margin-top:5px}
+.v47-log>div b{color:#e3cb99;text-align:right}
+.v47-footer,.v47-actions{display:flex;gap:5px;margin-top:8px}
+.v47-footer button,.v47-actions button{background:#2d4e60;border:1px solid #6c8390;color:#f5edd6;padding:6px;border-radius:4px;font-size:11px;flex:1;cursor:pointer}
+.v47-footer button:hover,.v47-actions button:hover{background:#426979}
+.v47-actions button:disabled{opacity:.5;cursor:default}
+.v47-battle-row{display:flex;align-items:center;gap:9px;background:#213d4d;border:1px solid #596b72;border-radius:5px;color:#f4eedb;width:100%;padding:8px;text-align:left;margin:4px 0;cursor:pointer}
+.v47-battle-row:hover{background:#375766;border-color:#ae9c73}
+.v47-row-icon{font-size:18px;color:#e9cc8d}.v47-battle-row>span:nth-child(2){flex:1;min-width:0}
+.v47-battle-row b{display:block;font-size:13px;overflow-wrap:anywhere}.v47-battle-row small{display:block;color:#c1cfd5;font-size:11px}
+.v47-row-progress{font-weight:700;font-variant-numeric:tabular-nums}
+#sel .v46-stat-card .v47-troops>div{font-size:11px}
+
+</style>
+</head><body>
 <canvas id="cv"></canvas>
 <div id="menu" class="scr">
- <h1 class="logo">Age of Revolutions</h1><div class="edition-label aor-expansion-edition">Tutti i Percorsi - v43</div>
+ <h1 class="logo">Age of Revolutions</h1><div class="edition-label aor-expansion-edition">Tutti i Percorsi - v46</div>
  <button class="btn" id="bCont">Continuar partida</button><button class="btn" id="bNew">Nova campanha</button>
 
 <button class="btn" id="bTutorial" data-v29-action="choose"><span>?</span> Tutorial · aprenda e pratique</button>

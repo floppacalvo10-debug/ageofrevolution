@@ -1,4 +1,4 @@
-AGE OF REVOLUTIONS — TUTTI I PERCORSI v43
+AGE OF REVOLUTIONS — TUTTI I PERCORSI v46
 Distribuição estática — arquivos menores
 
 Extraia todo o ZIP. NÃO envie o ZIP ao GitHub.
@@ -9,3 +9,9 @@ Se já existirem index.html, game-core.js e game-expansion.js da distribuição 
 Sem compilação ou dependências; abra index.html no navegador ou use um servidor HTTP estático.
 O conteúdo do jogo é o mesmo: mapas, mecânicas, retratos, imagens, músicas e eventos.
 Saves locais pertencem ao endereço/origem do site.
+
+Novidade v44: interface provincial e 10 espaços militares exclusivos por estado.
+
+Novidade v45: painéis individuais de combate, guarnições por tipo e ordens de cerco.
+
+Novidade v46: correções da auditoria italiana, orçamento inicial, IA, modificadores de combate, decisões e recrutamento.
