@@ -1702,12 +1702,22 @@ function v20LiveCongress(c,z){
 }
 
 
-const V21_TRACKS=__AOR_DATA_V21_TRACKS;
+const V21_ALL_TRACKS=__AOR_DATA_V21_TRACKS;
+const V47_SUPEREVENT_IDS=new Set(['tutti-papal','tutti-naples','tutti-sardinia']);
+const V21_SUPEREVENT_TRACKS=Object.fromEntries(V21_ALL_TRACKS.filter(t=>V47_SUPEREVENT_IDS.has(t.id)).map(t=>[t.id,t]));
+const V21_TRACKS=V21_ALL_TRACKS.filter(t=>!V47_SUPEREVENT_IDS.has(t.id));
+let v21Exclusive=false;
+function v47RestoreMusicIndex(r){
+ const oldId=r.trackId||(Number.isFinite(r.track)?V21_ALL_TRACKS[Math.max(0,Math.floor(r.track))]?.id:null);
+ const wanted=V47_SUPEREVENT_IDS.has(oldId)?'tutti-theme':oldId;
+ return Math.max(0,V21_TRACKS.findIndex(t=>t.id===wanted));
+}
+
 /* V21 — original, embedded soundtrack and context-aware UI audio. */
 const V21_DEFAULT={track:0,music:true,musicVolume:.38,sfx:true,sfxVolume:.43,shuffle:false};
-function v21LoadSettings(){try{const r=JSON.parse(localStorage.getItem('aor/audio/v1')||'{}')||{};return {...V21_DEFAULT,track:Math.max(0,Math.min(V21_TRACKS.length-1,Number.isFinite(r.track)?Math.floor(r.track):0)),music:r.music!==false,sfx:r.sfx!==false,shuffle:r.shuffle===true,musicVolume:Number.isFinite(r.musicVolume)?cl(r.musicVolume,0,1):V21_DEFAULT.musicVolume,sfxVolume:Number.isFinite(r.sfxVolume)?cl(r.sfxVolume,0,1):V21_DEFAULT.sfxVolume}}catch(e){return {...V21_DEFAULT}}}
+function v21LoadSettings(){try{const r=JSON.parse(localStorage.getItem('aor/audio/v1')||'{}')||{};return {...V21_DEFAULT,track:v47RestoreMusicIndex(r),music:r.music!==false,sfx:r.sfx!==false,shuffle:r.shuffle===true,musicVolume:Number.isFinite(r.musicVolume)?cl(r.musicVolume,0,1):V21_DEFAULT.musicVolume,sfxVolume:Number.isFinite(r.sfxVolume)?cl(r.sfxVolume,0,1):V21_DEFAULT.sfxVolume}}catch(e){return {...V21_DEFAULT}}}
 let v21Settings=v21LoadSettings(),v21Player=null,v21Context=null,v21FxGain=null,v21NoiseBuffer=null,v21Unlocked=false,v21PanelOpen=false,v21Blocked=false,v21Loaded=-1,v21Bag=[],v21Alerts=null,v21LastStrong=-Infinity,v21LastSound={},v21AudioError='',v21AutoDone=false;
-function v21Save(){try{localStorage.setItem('aor/audio/v1',JSON.stringify(v21Settings))}catch(e){}}
+function v21Save(){try{localStorage.setItem('aor/audio/v1',JSON.stringify({...v21Settings,trackId:V21_TRACKS[v21Settings.track]?.id}))}catch(e){}}
 function v21Time(sec){sec=Number.isFinite(sec)?Math.max(0,Math.floor(sec)):0;return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
 function v21Get(id){return document.getElementById(id)}
 function v21On(id,event,fn){const n=v21Get(id);if(n)n.addEventListener(event,fn)}
@@ -1725,16 +1735,16 @@ function v21LoadTrack(index){
  if(v21Loaded!==index){v21Loaded=index;a.src='data:audio/mpeg;base64,'+V21_TRACKS[index].audio;a.volume=v21Settings.musicVolume}
  v21Save();v21Refresh();return a
 }
-function v21Play(){v21Settings.music=true;v21Save();const a=v21LoadTrack(v21Settings.track);if(!a)return false;
+function v21Play(){if(v21Exclusive)return false;v21Settings.music=true;v21Save();const a=v21LoadTrack(v21Settings.track);if(!a)return false;
  try{const p=a.play();if(p&&typeof p.then==='function')p.then(()=>{v21Blocked=false;v21AudioError='';v21Refresh()}).catch(()=>{v21Blocked=true;v21AudioError='Clique em reproduzir para ativar a música.';v21Refresh()});else v21Blocked=false}catch(e){v21Blocked=true;v21AudioError='Clique em reproduzir para ativar a música.'}
  v21Refresh();return true
 }
 function v21Pause(){v21Settings.music=false;if(v21Player)v21Player.pause();v21Save();v21Refresh()}
 function v21TogglePlay(){if(v21Settings.music&&v21Player&&!v21Player.paused&&!v21Blocked)v21Pause();else{v21Unlock(false);v21Play()}}
 function v21ShuffleIndex(){if(!v21Bag.length){v21Bag=V21_TRACKS.map((_,i)=>i).filter(i=>i!==v21Settings.track);for(let i=v21Bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[v21Bag[i],v21Bag[j]]=[v21Bag[j],v21Bag[i]]}}return v21Bag.pop()??v21Settings.track}
-function v21Choose(i,force=true){if(!(i>=0&&i<V21_TRACKS.length))return false;v21Bag=v21Bag.filter(x=>x!==i);const a=v21LoadTrack(i);if(!a)return false;if(force||v21Settings.music)v21Play();else v21Refresh();return true}
+function v21Choose(i,force=true){if(v21Exclusive||!(i>=0&&i<V21_TRACKS.length))return false;v21Bag=v21Bag.filter(x=>x!==i);const a=v21LoadTrack(i);if(!a)return false;if(force||v21Settings.music)v21Play();else v21Refresh();return true}
 function v21Next(automatic=false){if(automatic&&!v21Settings.music)return false;return v21Choose(v21Settings.shuffle?v21ShuffleIndex():(v21Settings.track+1)%V21_TRACKS.length,automatic||v21Settings.music)}
-function v21Prev(){if(v21Player?.currentTime>3){v21Player.currentTime=0;v21Refresh();return true}return v21Choose((v21Settings.track-1+V21_TRACKS.length)%V21_TRACKS.length,v21Settings.music)}
+function v21Prev(){if(v21Exclusive)return false;if(v21Player?.currentTime>3){v21Player.currentTime=0;v21Refresh();return true}return v21Choose((v21Settings.track-1+V21_TRACKS.length)%V21_TRACKS.length,v21Settings.music)}
 function v21Unlock(auto=true){
  if(!v21Unlocked){v21Unlocked=true;try{const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(AudioContextClass){v21Context=new AudioContextClass();v21FxGain=v21Context.createGain();v21FxGain.gain.value=v21Settings.sfx?v21Settings.sfxVolume*.65:0;const limiter=v21Context.createDynamicsCompressor();limiter.threshold.value=-18;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.15;v21FxGain.connect(limiter);limiter.connect(v21Context.destination);v21NoiseBuffer=v21Context.createBuffer(1,Math.floor(v21Context.sampleRate*.35),v21Context.sampleRate);const data=v21NoiseBuffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;}}catch(e){v21Context=null;v21FxGain=null}}
  if(v21Context?.state==='suspended')try{v21Context.resume().catch(()=>{})}catch(e){}
@@ -5710,10 +5720,10 @@ v44AdminCard=function(p){const h=v46ProvinceStatus(p);return h?'<div class="v46-
 const v45Recruit=vdRecruit;vdRecruit=function(o,id,n,p){if(S.italy45?.nations?.[o]?.flags?.yoke&&!S.italy45.nations[o].flags.free&&clArmyList().filter(a=>a.o===o).length+S.mil.training.filter(q=>q.o===o).length+Number(n)>12)return {ok:false,why:'O Jugo de Viena limita o exército a 12 divisões.'};return v45Recruit(o,id,n,p)};
 const v45Meter=v30MeterHTML;v30MeterHTML=function(c,g){if(!g.meter45)return v45Meter(c,g);let d=v45Data(c),h=g.meter45.map(([k,n,max=100,style])=>{let v=k==='nationalMorale'?(v45Root().morale[c.id]??75):d.meters[k]||0,p=cl(v/max*100,0,100);if(style==='college')return '<div class="v45-college"><div class="v45-college-wheel">'+Array.from({length:60},(_,i)=>{const r=i<36?47:32,t=i*2*Math.PI/(i<36?36:24);return '<i style="left:'+(50+r*Math.cos(t))+'%;top:'+(50+r*Math.sin(t))+'%;background:'+(i<Math.round(v*.6)?'#b65750':'#6d9fbe')+'"></i>'}).join('')+'</div><div><b style="color:#a0433b">Zelanti '+Math.round(v)+'%</b><br><b style="color:#407297">Politicanti '+Math.round(100-v)+'%</b></div></div>';if(style==='pie'||style==='gauge')return '<div class="v45-ring"><div style="background:conic-gradient(#739bbc '+p+'%,#152a33 0)"><strong>'+Math.round(v)+'%</strong></div><b>'+esc(n)+'</b>'+(style==='gauge'?'<small>Monarquia ↔ Revolução</small>':'')+'</div>';if(style==='balance')return '<div class="v45-meter"><header>Reacionários <b>'+Math.round(v)+'%</b> Liberais</header><div class="v45-balance"><i style="left:'+((v+100)/2)+'%"></i></div></div>';return '<div class="v45-meter"><header><span>'+esc(n)+'</span><b>'+f1(v)+' / '+max+'</b></header><div class="v45-bar"><i style="width:'+p+'%;background:'+(style==='red'||['secular','genoa','discontent','carbon','separatism','olig','feudal'].includes(k)?'#b15b50':'#658f77')+'"></i></div></div>'}).join('');if(g.id==='it45-SAR-yoke'&&d.flags.secret)h+='<div class="v45-cities"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M13 8 27 10 43 22 54 41 44 51 28 50 20 39 15 25Z M48 65 57 68 60 87 52 92 45 82Z" fill="#d8ceb1" stroke="#8d876f" stroke-width="1"/></svg>'+V45_CITY.map(([k,n,p,x,y])=>'<button style="left:'+x+'%;top:'+y+'%;background:'+((d.cities[k]||0)>=60?'#629576':(d.cities[k]||0)>=30?'#929691':'#ac5e53')+'" data-v45-city="'+k+'" title="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div>';if(g.art45&&V45_ART[g.art45])h='<img class="v45-category-art" src="'+V45_ART[g.art45]+'" alt="Gênova">'+h;return '<div class="v45-meters">'+h+'</div>'};
 let v45EventKey=null,v45EventAudio=null,v45Resume=false,v45WasPaused=true;
-function v45OpenEvent(key){if(typeof document==='undefined')return;const e=v45Root().events[key];if(!e||e.resolved||e.o!==S.pid)return;let overlay=document.getElementById('v45-event');if(!overlay)return;v45EventKey=key;e.seen=true;v45WasPaused=S.paused;S.paused=true;overlay.hidden=false;overlay.innerHTML='<div class="v45-event-card '+(e.super?'super':'')+'"><header><small>'+ (e.super?'TUTTI I PERCORSI · SUPEREVENTO':'TUTTI I PERCORSI · EVENTO NACIONAL')+'</small><button data-v45-dismiss title="Fechar (Esc)">×</button></header><h2>'+esc(e.title)+'</h2>'+(e.super?'<img src="'+V45_ART[e.style]+'" alt="Arte da unificação italiana">':'')+'<p>'+esc(e.body)+'</p><div class="v45-event-options">'+e.opts.map(q=>'<button data-v45-option="'+esc(q.id)+'"><b>'+esc(q.label)+'</b>'+(q.detail?'<small>'+esc(q.detail)+'</small>':'')+'</button>').join('')+'</div><footer>'+fmtD(S.t)+(e.super?' · Trilha original da expansão':'')+'</footer></div>';
- if(e.super&&v21Settings.music){try{v45Resume=!!v21Player&&!v21Player.paused;v21Player?.pause();const t=V21_TRACKS.find(t=>t.id==='tutti-'+e.style);if(t){v45EventAudio=new Audio('data:audio/mpeg;base64,'+t.audio);v45EventAudio.volume=v21Settings.musicVolume;v45EventAudio.play().catch(()=>{})}}catch(err){}}
+function v45OpenEvent(key){if(typeof document==='undefined')return;const e=v45Root().events[key];if(!e||e.resolved||e.o!==S.pid)return;let overlay=document.getElementById('v45-event');if(!overlay)return;if(v45EventKey===key)return;if(v45EventKey)v45CloseEvent();v45EventKey=key;e.seen=true;v45WasPaused=S.paused;S.paused=true;overlay.hidden=false;overlay.innerHTML='<div class="v45-event-card '+(e.super?'super':'')+'"><header><small>'+ (e.super?'TUTTI I PERCORSI · SUPEREVENTO':'TUTTI I PERCORSI · EVENTO NACIONAL')+'</small><button data-v45-dismiss title="Fechar (Esc)">×</button></header><h2>'+esc(e.title)+'</h2>'+(e.super?'<img src="'+V45_ART[e.style]+'" alt="Arte da unificação italiana">':'')+'<p>'+esc(e.body)+'</p><div class="v45-event-options">'+e.opts.map(q=>'<button data-v45-option="'+esc(q.id)+'"><b>'+esc(q.label)+'</b>'+(q.detail?'<small>'+esc(q.detail)+'</small>':'')+'</button>').join('')+'</div><footer>'+fmtD(S.t)+(e.super?' · Trilha original da expansão':'')+'</footer></div>';
+ if(e.super&&v21Settings.music){const t=V21_SUPEREVENT_TRACKS['tutti-'+e.style];if(t){v21Exclusive=true;try{v45Resume=!!v21Player&&!v21Player.paused;v21Player?.pause();v45EventAudio=new Audio('data:audio/mpeg;base64,'+t.audio);v45EventAudio.volume=v21Settings.musicVolume;v45EventAudio.play().catch(()=>{})}catch(err){v21Exclusive=false;if(v45Resume&&v21Settings.music)v21Player?.play().catch(()=>{});v45Resume=false}}}
 }
-function v45CloseEvent(){const o=document.getElementById('v45-event');if(o)o.hidden=true;v45EventKey=null;if(v45EventAudio){v45EventAudio.pause();v45EventAudio=null}if(v45Resume&&v21Settings.music)v21Player?.play().catch(()=>{});v45Resume=false;if(S)S.paused=v45WasPaused}
+function v45CloseEvent(){const o=document.getElementById('v45-event');if(o)o.hidden=true;v45EventKey=null;if(v45EventAudio){v45EventAudio.pause();v45EventAudio=null}v21Exclusive=false;if(v45Resume&&v21Settings.music)v21Player?.play().catch(()=>{});v45Resume=false;if(S)S.paused=v45WasPaused}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-v45-option],[data-v45-dismiss],[data-v45-city]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(b.hasAttribute('data-v45-city')){v45Set(S.c[S.pid],'city',b.dataset.v45City);v30PanelUpdate();return}if(b.hasAttribute('data-v45-dismiss')){v45CloseEvent();return}if(v45EventAct(v45EventKey,b.dataset.v45Option)){v45CloseEvent();panel();upd()}},true);
 const v45DailyPopup=v45Daily;v45Daily=function(dt){v45DailyPopup(dt);if(mode!=='game'||v45EventKey)return;let e=Object.values(v45Root().events).find(q=>q.o===S.pid&&!q.seen&&!q.resolved);if(e)v45OpenEvent(e.key)};
 /* Government, map administration and quality-of-life changes. */
@@ -6025,3 +6035,7 @@ function v46Migrate(){if(!S?.mil)return;v46PrepareItaly();const root=v45Root();i
  if(nap&&root.events['NAP:caserta']?.choice==='unite')v45M(nap,'separatism',20);
 }
 {const prev=enter;enter=function(st){const r=prev(st);v46Migrate();return r}}
+
+
+/* v47 — event music belongs only to the corresponding event; reset on new/load. */
+{const prev=enter;enter=function(st){if(v45EventKey)v45CloseEvent();return prev(st)}}

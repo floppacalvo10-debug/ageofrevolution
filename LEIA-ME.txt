@@ -1,4 +1,4 @@
-AGE OF REVOLUTIONS — TUTTI I PERCORSI v46
+AGE OF REVOLUTIONS — TUTTI I PERCORSI v47
 Distribuição estática — arquivos menores
 
 Extraia todo o ZIP. NÃO envie o ZIP ao GitHub.
@@ -15,3 +15,5 @@ Novidade v44: interface provincial e 10 espaços militares exclusivos por estado
 Novidade v45: painéis individuais de combate, guarnições por tipo e ordens de cerco.
 
 Novidade v46: correções da auditoria italiana, orçamento inicial, IA, modificadores de combate, decisões e recrutamento.
+
+Novidade v47: trilha exclusiva dos supereventos separada da playlist e três músicas italianas originais inéditas. Atualização: copie index.html, game-expansion.js, dados-v21_tracks-05.js e LEIA-ME.txt.
